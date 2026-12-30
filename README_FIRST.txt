@@ -2,7 +2,9 @@ English | 繁體中文
 
 VoxelQR Studio 1.2.0 — English
 
-Download VoxelQR-Studio-v1.2.0.zip and its .sha256 file from the same GitHub release. Compare the SHA-256 digest with the output of Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256 in PowerShell. Extract the ZIP before opening either file.
+Open https://github.com/junru-norple/VoxelQR-Studio/releases/tag/v1.2.0 and select VoxelQR-Studio-v1.2.0.zip and VoxelQR-Studio-v1.2.0.zip.sha256 under Assets. GitHub’s “Source code” archives contain the source files only.
+
+Compare the SHA-256 digest with the output of Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256 in PowerShell. Extract the ZIP before opening either file.
 
 - On Windows 11 x64, double-click VoxelQR-Studio.exe.
 - In a current Chromium browser, open VoxelQR-Studio-Web.html.
@@ -22,7 +24,9 @@ VoxelQR Studio was independently implemented. Its living 3D QR presentation and 
 
 VoxelQR Studio 1.2.0 — 繁體中文
 
-從 GitHub 同一次發行下載 VoxelQR-Studio-v1.2.0.zip 及其 .sha256 檔。在下載資料夾開啟 PowerShell，執行 Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256，與 .sha256 內容比對。解壓縮後擇一開啟。
+開啟 https://github.com/junru-norple/VoxelQR-Studio/releases/tag/v1.2.0，在 Assets 下載 VoxelQR-Studio-v1.2.0.zip 與 VoxelQR-Studio-v1.2.0.zip.sha256。GitHub 自動產生的「Source code」壓縮檔只含原始碼。
+
+在下載資料夾開啟 PowerShell，執行 Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256，與 .sha256 內容比對。解壓縮後擇一開啟。
 
 - Windows 11 x64 可雙擊 VoxelQR-Studio.exe。
 - 使用新版 Chromium 系列瀏覽器開啟 VoxelQR-Studio-Web.html。

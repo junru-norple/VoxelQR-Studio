@@ -4,10 +4,17 @@
 
 # Testing
 
-Use Windows 11 x64, Node.js 24+, npm and Google Chrome. Run from the source root. The Windows build also builds the standalone HTML. Allow time for the first installation and build to fetch development dependencies.
+Use Windows 11 x64, Node.js 24+, Git, npm and Google Chrome. Run from the source root in a new PowerShell window. Keep this window open for the checks. The temporary paths apply only to this session. The Windows build also builds the standalone HTML. Allow time for the first installation and build to fetch development dependencies.
 
 ```powershell
+$work = Join-Path (Get-Location) '_workspace'
+$env:TEMP = $env:TMP = node --input-type=module -e "import {r6TempRoot} from './scripts/root-containment.mjs'; console.log(r6TempRoot)"
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+$env:npm_config_cache = Join-Path $work 'npm-cache'
+$env:ELECTRON_BUILDER_CACHE = Join-Path $work 'builder-cache'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
 npm ci
+.\node_modules\.bin\install-electron.cmd
 npm run lint
 npm run typecheck
 npm test
@@ -31,10 +38,17 @@ Browser checks need WebGL 2. Windows runtime validation needs a session that per
 
 # 測試
 
-使用 Windows 11 x64、Node.js 24 以上、npm 和 Google Chrome。在原始碼根目錄執行。建置 Windows 版時會一併建置單檔 HTML。首次安裝和建置需預留時間下載開發相依套件。
+使用 Windows 11 x64、Node.js 24 以上、Git、npm 和 Google Chrome。請在原始碼根目錄開啟新的 PowerShell 視窗，依序執行所有檢查。暫存路徑只套用於這個視窗。建置 Windows 版時會一併建置單檔 HTML。首次安裝和建置需預留時間下載開發相依套件。
 
 ```powershell
+$work = Join-Path (Get-Location) '_workspace'
+$env:TEMP = $env:TMP = node --input-type=module -e "import {r6TempRoot} from './scripts/root-containment.mjs'; console.log(r6TempRoot)"
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+$env:npm_config_cache = Join-Path $work 'npm-cache'
+$env:ELECTRON_BUILDER_CACHE = Join-Path $work 'builder-cache'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
 npm ci
+.\node_modules\.bin\install-electron.cmd
 npm run lint
 npm run typecheck
 npm test

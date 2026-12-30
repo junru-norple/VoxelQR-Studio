@@ -17,7 +17,11 @@ VoxelQR Studio v1.2.0 turns a URL or text into a 3D scene you can explore, scan 
 
 ## Download and run
 
-Download VoxelQR-Studio-v1.2.0.zip and its .sha256 file from the same GitHub release. Compare the SHA-256 digest with the output of `Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256` in PowerShell. Extract the ZIP before opening either file.
+**[Download the Windows and Web ZIP](https://github.com/junru-norple/VoxelQR-Studio/releases/download/v1.2.0/VoxelQR-Studio-v1.2.0.zip)** · [SHA-256 checksum](https://github.com/junru-norple/VoxelQR-Studio/releases/download/v1.2.0/VoxelQR-Studio-v1.2.0.zip.sha256) · [Release page](https://github.com/junru-norple/VoxelQR-Studio/releases/tag/v1.2.0)
+
+Under **Assets**, choose `VoxelQR-Studio-v1.2.0.zip` and `VoxelQR-Studio-v1.2.0.zip.sha256`. GitHub’s “Source code” archives contain the source files only.
+
+Compare the SHA-256 digest with the output of `Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256` in PowerShell. Extract the ZIP before opening either file.
 
 - On Windows 11 x64, double-click VoxelQR-Studio.exe.
 - In a current Chromium browser, open VoxelQR-Studio-Web.html.
@@ -45,10 +49,17 @@ Use WebGL 2 with hardware acceleration. Long inputs produce denser codes. Focus,
 
 ## Development
 
-Use Node.js 24+, npm, Chromium and Windows 11 x64 for the portable build. Stop the development server with Ctrl+C before running the second block.
+Use Node.js 24+, Git, npm, Google Chrome and Windows 11 x64 for the portable build. Use one PowerShell session from the source root so the temporary paths apply to both blocks. Stop the development server with Ctrl+C before running the second block.
 
 ```powershell
+$work = Join-Path (Get-Location) '_workspace'
+$env:TEMP = $env:TMP = node --input-type=module -e "import {r6TempRoot} from './scripts/root-containment.mjs'; console.log(r6TempRoot)"
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+$env:npm_config_cache = Join-Path $work 'npm-cache'
+$env:ELECTRON_BUILDER_CACHE = Join-Path $work 'builder-cache'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
 npm ci
+.\node_modules\.bin\install-electron.cmd
 npm run dev
 ```
 
@@ -85,7 +96,11 @@ VoxelQR Studio v1.2.0 把網址或文字變成能離線探索、掃描和儲存�
 
 ## 下載與執行
 
-從 GitHub 同一次發行下載 VoxelQR-Studio-v1.2.0.zip 及其 .sha256 檔。在下載資料夾開啟 PowerShell，執行 `Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256`，與 .sha256 內容比對。解壓縮後擇一開啟。
+**[下載 Windows 與網頁版 ZIP](https://github.com/junru-norple/VoxelQR-Studio/releases/download/v1.2.0/VoxelQR-Studio-v1.2.0.zip)** · [SHA-256 校驗檔](https://github.com/junru-norple/VoxelQR-Studio/releases/download/v1.2.0/VoxelQR-Studio-v1.2.0.zip.sha256) · [發行頁面](https://github.com/junru-norple/VoxelQR-Studio/releases/tag/v1.2.0)
+
+在 **Assets** 下載 `VoxelQR-Studio-v1.2.0.zip` 和 `VoxelQR-Studio-v1.2.0.zip.sha256`。GitHub 自動產生的「Source code」壓縮檔只含原始碼。
+
+在下載資料夾開啟 PowerShell，執行 `Get-FileHash .\VoxelQR-Studio-v1.2.0.zip -Algorithm SHA256`，與 .sha256 內容比對。解壓縮後擇一開啟。
 
 - Windows 11 x64 可雙擊 VoxelQR-Studio.exe。
 - 使用新版 Chromium 系列瀏覽器開啟 VoxelQR-Studio-Web.html。
@@ -113,10 +128,17 @@ VoxelQR Studio v1.2.0 把網址或文字變成能離線探索、掃描和儲存�
 
 ## 開發
 
-使用 Node.js 24 以上版本、npm、Chromium，建置可攜版需 Windows 11 x64。先按 Ctrl+C 停止開發伺服器，再執行第二組指令。
+使用 Node.js 24 以上版本、Git、npm、Google Chrome，建置可攜版需 Windows 11 x64。在原始碼根目錄開啟 PowerShell，用同一個視窗執行兩組指令，讓暫存路徑設定持續生效。先按 Ctrl+C 停止開發伺服器，再執行第二組指令。
 
 ```powershell
+$work = Join-Path (Get-Location) '_workspace'
+$env:TEMP = $env:TMP = node --input-type=module -e "import {r6TempRoot} from './scripts/root-containment.mjs'; console.log(r6TempRoot)"
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+$env:npm_config_cache = Join-Path $work 'npm-cache'
+$env:ELECTRON_BUILDER_CACHE = Join-Path $work 'builder-cache'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
 npm ci
+.\node_modules\.bin\install-electron.cmd
 npm run dev
 ```
 

@@ -44,6 +44,17 @@ describe('current public bilingual copy contract', () => {
     expect(readme).toContain('[English](#english) | [繁體中文](#traditional-chinese)');
     expect(readme).toContain('<a id="english"></a>');
     expect(readme).toContain('<a id="traditional-chinese"></a>');
+    for (const credit of ['three.js authors', '2012 Ryan Day', '2009 Kazuhiko Arase', 'Wyatt Baldwin', 'Electron contributors']) {
+      expect(notices).toContain(credit);
+    }
+    const releases = 'https://github.com/junru-norple/VoxelQR-Studio/releases/';
+    const zip = releases + 'download/v1.2.0/VoxelQR-Studio-v1.2.0.zip';
+    for (const doc of [readme, await read('RELEASE_NOTES_v1.2.0.md')]) {
+      for (const url of [zip, zip + '.sha256', releases + 'tag/v1.2.0']) {
+        expect(doc.split('](' + url + ')')).toHaveLength(3);
+      }
+    }
+    expect(readmeFirst.split(releases + 'tag/v1.2.0')).toHaveLength(3);
     for (const asset of localizedAssets) expect(readme).toContain(asset);
     expect(readme).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01])/i);
   });

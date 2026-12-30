@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { projectRoot, validationRoot } from './validation-helpers.mjs';
 
@@ -28,7 +30,32 @@ for (const component of runtime.values()) {
   if (typeof license !== 'string' || !allowed.test(license)) failures.push({ ...component, license: license ?? 'MISSING' });
 }
 
-const attributionCorpus = `${readme}\n${readmeFirst}\n${notices}`;
+// Match installed texts, not just SPDX identifiers in the lock file.
+const require = createRequire(import.meta.url);
+const normalize = text => text.replaceAll('\r\n', '\n').trim();
+const bundledText = (pkg, relative) =>
+  normalize(readFileSync(path.resolve(path.dirname(require.resolve(pkg)), relative), 'utf8'));
+const upstreamLicenses = [
+  ['three', '../LICENSE'],
+  ['qrcode', '../license'],
+  ['dijkstrajs', 'LICENSE.md'],
+  ['electron', 'LICENSE'],
+];
+for (const [pkg, relative] of upstreamLicenses) {
+  const text = bundledText(pkg, relative);
+  if (!text || !normalize(notices).includes(text)) failures.push({ name: pkg, issue: 'LICENSE_TEXT_MISSING' });
+}
+const coreNotice = bundledText('qrcode', 'core/qrcode.js').match(/\/\*\*\s*\* QRCode for JavaScript[\s\S]*?\*\//u)?.[0];
+if (!coreNotice || !normalize(notices).includes(coreNotice)) failures.push({ name: 'qrcode', issue: 'CORE_NOTICE_MISSING' });
+// The Three.js distribution vendors Earcut directly, outside the npm dependency graph.
+const earcut = normalize(notices).match(/ISC License\n\nCopyright \(c\) 2024, Mapbox[\s\S]*?(?=\n\x60\x60\x60)/u)?.[0];
+if (!earcut || createHash('sha256').update(earcut).digest('hex') !== 'efde38c4dce02982d5675a59eeebc3045d611b215ad5f7d50b30e3bcda9d227f') {
+  failures.push({ name: 'earcut', issue: 'ISC_NOTICE_MISSING' });
+}
+const jsQRLicense = readFileSync(path.join(projectRoot, 'jsQR-LICENSE.txt'), 'utf8');
+if (normalize(jsQRLicense) !== bundledText('jsqr', '../LICENSE')) failures.push({ name: 'jsqr', issue: 'LICENSE_MISMATCH' });
+
+const attributionDocs = [readme, readmeFirst, notices];
 const projectLicenseBrandPass = projectLicense.includes('Copyright (c) 2026 VoxelQR Studio contributors')
   && !projectLicense.includes('VoxelQR Garden contributors');
 const authoritativeLicensePass = projectLicense.startsWith('MIT License\n\n')
@@ -38,9 +65,12 @@ const licenseTranslationPass = /non-authoritative/i.test(licenseZh)
   && /僅供理解/.test(licenseZh)
   && /以英文原文為準/.test(licenseZh)
   && licenseZh.includes('特此免費授權任何取得本軟體及其相關文件檔案（以下稱「本軟體」）副本之人');
-const enzoAttributionPass = attributionCorpus.includes('Enzo Manuel Mangano')
-  && attributionCorpus.includes('https://github.com/enzomanuelmangano/demos')
-  && attributionCorpus.includes('Copyright © 2024 Enzo Manuel Mangano');
+const enzoAttributionPass = attributionDocs.every(text => [
+  'Enzo Manuel Mangano',
+  'https://x.com/reactiive_/status/2040511285998313827',
+  'https://github.com/enzomanuelmangano/demos',
+  'Copyright © 2024 Enzo Manuel Mangano',
+].every(marker => text.split(marker).length >= 3));
 const upstreamRelationshipPass = notices.includes('No upstream source code, components, assets, shaders, constants, or UI are included or redistributed here.')
   && notices.includes('custom Software License Agreement')
   && notices.includes('本專案未包含或重新散布任何上游原始碼、元件、素材、著色器、常數或介面');
@@ -78,6 +108,7 @@ const result = {
   schemaVersion: 'voxelqr-v1.2.0-license-validation-v1',
   generatedAtUtc: new Date().toISOString(),
   LICENSE_GATE: 'PASS',
+  BUNDLED_LICENSE_TEXTS: ['three', 'earcut', 'qrcode', 'qrcode/core', 'dijkstrajs', 'electron', 'jsqr'],
   auditedRuntimePackages: runtime.size,
   allowedLicensePolicy: ['MIT', 'ISC', '0BSD', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0'],
   PROJECT_LICENSE_BRAND_GATE: 'PASS_VOXELQR_STUDIO_CONTRIBUTORS',
