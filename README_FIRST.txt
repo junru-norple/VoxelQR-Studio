@@ -16,7 +16,7 @@ Sakura, Summer Grove, Maple, Ginkgo, Snow Pine, Sunset, Ocean Waves, Pixel Wande
 1. Choose URL or Text. Enter your content and check Encoded as. URL mode adds https:// when no scheme with :// is present.
 2. Select a theme. In Overview, drag to rotate, right-drag to pan and scroll to zoom. Use Fit view after moving the camera.
 3. Select Top-down scan and wait until the camera stops. Keep all four margins in view. Check the decoded content before opening any link.
-4. Download QR code saves a verified 1001 × 1001 PNG. If verification fails, shorten the content and try again. Save scene captures the current angle for illustration. A side view may be unreadable.
+4. Download QR code saves a verified PNG. The image starts at 1001 × 1001 pixels and grows to 1379 × 1379 for the densest codes. If verification fails, shorten the content and try again. Save scene captures the current angle for illustration. A side view may be unreadable.
 
 Use WebGL 2 with hardware acceleration. Long inputs produce denser codes. Focus, reflections, viewing angle, screen size and the scanner app affect recognition. Enlarge the code and test with the intended phone before distributing it. The portable EXE is unsigned and Windows may show a reputation warning.
 
@@ -38,7 +38,7 @@ VoxelQR Studio 1.2.0 — 繁體中文
 1. 選「網址」或「文字」，輸入後核對「實際寫入」。網址模式會在沒有含 :// 的協定時補上 https://。
 2. 選擇主題。在「庭園全景」用左鍵拖曳旋轉、右鍵拖曳平移、滾輪縮放。移動鏡頭後可按「重設視角」。
 3. 選「俯視掃描」，等鏡頭停穩，讓手機畫面包含四周留白。開啟連結前請先核對讀到的內容。
-4. 「下載 QR 圖」會儲存通過解碼核對的 1001 × 1001 PNG。若核對失敗，請縮短內容重試。「儲存場景圖」會擷取目前視角供展示，側面圖可能無法掃描。
+4. 「下載 QR 圖」會儲存通過解碼核對的 PNG。圖片最小為 1001 × 1001 像素，最密集的碼會放大到 1379 × 1379 像素。若核對失敗，請縮短內容重試。「儲存場景圖」會擷取目前視角供展示，側面圖可能無法掃描。
 
 建議使用支援 WebGL 2 並啟用硬體加速的環境。內容愈長，碼點愈密。對焦、反光、觀看角度、螢幕尺寸與掃描軟體都可能影響辨識。分享前請放大並用預計使用的手機實測。可攜式 EXE 未簽章，Windows 可能顯示信譽提示。
 

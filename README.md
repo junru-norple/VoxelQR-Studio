@@ -39,9 +39,9 @@ Sakura, Summer Grove, Maple, Ginkgo, Snow Pine, Sunset, Ocean Waves, Pixel Wande
 1. Choose **URL** or **Text**. Enter your content and check **Encoded as**. URL mode adds https:// when no scheme with :// is present.
 2. Select a theme. In **Overview**, drag to rotate, right-drag to pan and scroll to zoom. Use **Fit view** after moving the camera.
 3. Select **Top-down scan** and wait until the camera stops. Keep all four margins in view. Check the decoded content before opening any link.
-4. **Download QR code** saves a verified 1001 × 1001 PNG. If verification fails, shorten the content and try again. **Save scene** captures the current angle for illustration. A side view may be unreadable.
+4. **Download QR code** saves a verified PNG. The image starts at 1001 × 1001 pixels and grows to 1379 × 1379 for the densest codes. If verification fails, shorten the content and try again. **Save scene** captures the current angle for illustration. A side view may be unreadable.
 
-![Top-down scan of Sakura](docs/assets/v1.2.0/scan-view.en.png)
+![Top-down scan of Sakura with a sample URL](docs/assets/v1.2.0/scan-view.en.png)
 
 ## Known limitations
 
@@ -118,9 +118,9 @@ VoxelQR Studio v1.2.0 把網址或文字變成能離線探索、掃描和儲存�
 1. 選「網址」或「文字」，輸入後核對「實際寫入」。網址模式會在沒有含 :// 的協定時補上 https://。
 2. 選擇主題。在「庭園全景」用左鍵拖曳旋轉、右鍵拖曳平移、滾輪縮放。移動鏡頭後可按「重設視角」。
 3. 選「俯視掃描」，等鏡頭停穩，讓手機畫面包含四周留白。開啟連結前請先核對讀到的內容。
-4. 「下載 QR 圖」會儲存通過解碼核對的 1001 × 1001 PNG。若核對失敗，請縮短內容重試。「儲存場景圖」會擷取目前視角供展示，側面圖可能無法掃描。
+4. 「下載 QR 圖」會儲存通過解碼核對的 PNG。圖片最小為 1001 × 1001 像素，最密集的碼會放大到 1379 × 1379 像素。若核對失敗，請縮短內容重試。「儲存場景圖」會擷取目前視角供展示，側面圖可能無法掃描。
 
-![櫻花的俯視掃描畫面](docs/assets/v1.2.0/scan-view.zh-TW.png)
+![使用示範網址的櫻花俯視掃描畫面](docs/assets/v1.2.0/scan-view.zh-TW.png)
 
 ## 已知限制
 
