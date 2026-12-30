@@ -53,7 +53,7 @@ function createWindow() {
   const developmentWorkspace = path.join(sourceRoot, '_workspace');
   const entryPoint = app.isPackaged
     ? path.join(__dirname, '..', 'build', 'desktop', 'index.html')
-    : path.join(developmentWorkspace, 'build', 'v1.2.0', 'single', 'index.html');
+    : path.join(developmentWorkspace, 'build', 'v1.2.1', 'single', 'index.html');
   window.loadFile(entryPoint).catch((error) => console.error('WINDOW_LOAD_REJECTED', error));
 }
 

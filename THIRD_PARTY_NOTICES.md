@@ -2,7 +2,7 @@
 
 <a id="english"></a>
 
-# Third-party notices — v1.2.0
+# Third-party notices — v1.2.1
 
 VoxelQR Studio's source is MIT licensed. Runtime licenses were checked on 2026-12-30. VoxelQR Studio bundles jsQR to verify exported images locally.
 
@@ -33,7 +33,7 @@ The scenes and characters are generated procedurally. Rendering uses Three.js an
 
 <a id="traditional-chinese"></a>
 
-# 第三方聲明 — v1.2.0
+# 第三方聲明 — v1.2.1
 
 VoxelQR Studio 原始碼採 MIT 授權。執行階段授權已於 2026-12-30 核對。程式內含 jsQR，在本機驗證匯出圖片。
 

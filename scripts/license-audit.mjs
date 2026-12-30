@@ -88,7 +88,7 @@ const failed = failures.length
   || !noticesBilingualPass;
 if (failed) {
   const result = {
-    schemaVersion: 'voxelqr-v1.2.0-license-validation-v1',
+    schemaVersion: 'voxelqr-v1.2.1-license-validation-v1',
     LICENSE_GATE: 'FAIL',
     failures,
     projectLicenseBrandPass,
@@ -105,7 +105,7 @@ if (failed) {
 }
 
 const result = {
-  schemaVersion: 'voxelqr-v1.2.0-license-validation-v1',
+  schemaVersion: 'voxelqr-v1.2.1-license-validation-v1',
   generatedAtUtc: new Date().toISOString(),
   LICENSE_GATE: 'PASS',
   BUNDLED_LICENSE_TEXTS: ['three', 'earcut', 'qrcode', 'qrcode/core', 'dijkstrajs', 'electron', 'jsqr'],

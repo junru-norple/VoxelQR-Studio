@@ -16,7 +16,7 @@ import {
 export const PUBLIC_DOCUMENTATION_SURFACES = Object.freeze([
   'README.md',
   'README_FIRST.txt',
-  'RELEASE_NOTES_v1.2.0.md',
+  'RELEASE_NOTES_v1.2.1.md',
   'CHANGELOG.md',
   'docs/ARCHITECTURE.md',
   'docs/DESIGN.md',
@@ -29,7 +29,7 @@ export const PUBLIC_DOCUMENTATION_SURFACES = Object.freeze([
 export const PRIMARY_NAMING_SURFACES = Object.freeze([
   'README.md',
   'README_FIRST.txt',
-  'RELEASE_NOTES_v1.2.0.md',
+  'RELEASE_NOTES_v1.2.1.md',
 ]);
 
 export const EXPECTED_ENGLISH_THEME_NAMES = Object.freeze([
@@ -45,12 +45,12 @@ export const EXPECTED_ENGLISH_THEME_NAMES = Object.freeze([
 ]);
 
 const SHOWCASE_REQUIRED_PATHS = Object.freeze([
-  'docs/assets/v1.2.0/pixel-wanderer-scene.en.png',
-  'docs/assets/v1.2.0/pixel-wanderer-scene.zh-TW.png',
-  'docs/assets/v1.2.0/voxel-kitty-scene.en.png',
-  'docs/assets/v1.2.0/voxel-kitty-scene.zh-TW.png',
-  'docs/assets/v1.2.0/scan-view.en.png',
-  'docs/assets/v1.2.0/scan-view.zh-TW.png',
+  'docs/assets/v1.2.1/pixel-wanderer-scene.en.png',
+  'docs/assets/v1.2.1/pixel-wanderer-scene.zh-TW.png',
+  'docs/assets/v1.2.1/voxel-kitty-scene.en.png',
+  'docs/assets/v1.2.1/voxel-kitty-scene.zh-TW.png',
+  'docs/assets/v1.2.1/scan-view.en.png',
+  'docs/assets/v1.2.1/scan-view.zh-TW.png',
 ]);
 
 const PUBLIC_COPY_RULES = Object.freeze([
@@ -63,7 +63,7 @@ const PUBLIC_COPY_RULES = Object.freeze([
   ['obsolete-kitty-measurement', /8\s*(?:%|％)?\s*(?:[-–—~～]|至)\s*12\s*(?:%|％)/giu],
   ['obsolete-technical-measurement', /0\.08016706/gu],
   ['noncanonical-theme-name', /Summer tree|Snow tree|Ocean waves|夏樹|雪樹/gu],
-  ['outdated-showcase-path', /docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01])[\\/]/giu],
+  ['outdated-showcase-path', /docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01]|2\.0)[\\/]/giu],
 ]);
 
 const APPROVED_ZH_LATIN_TOKENS_BY_KEY = Object.freeze({
@@ -268,12 +268,12 @@ function comparableCapture(capture) {
   return value;
 }
 
-export async function validateShowcaseManifest(root, relativeManifestPath = 'docs/assets/v1.2.0/showcase-manifest.json') {
+export async function validateShowcaseManifest(root, relativeManifestPath = 'docs/assets/v1.2.1/showcase-manifest.json') {
   const manifestPath = resolveRelative(root, relativeManifestPath, 'SHOWCASE_MANIFEST');
   const manifest = await readJson(manifestPath, 'SHOWCASE_MANIFEST');
   assertExactKeys(manifest, ['schemaVersion', 'productVersion', 'captures'], [], 'SHOWCASE_MANIFEST');
   assert(manifest.schemaVersion === '1.0.0', 'SHOWCASE_MANIFEST:SCHEMA_VERSION');
-  assert(manifest.productVersion === 'v1.2.0', 'SHOWCASE_MANIFEST:PRODUCT_VERSION');
+  assert(manifest.productVersion === 'v1.2.1', 'SHOWCASE_MANIFEST:PRODUCT_VERSION');
   assert(Array.isArray(manifest.captures) && manifest.captures.length === 6, `SHOWCASE_MANIFEST:CAPTURE_COUNT:${manifest.captures?.length}`);
 
   const paths = new Set();

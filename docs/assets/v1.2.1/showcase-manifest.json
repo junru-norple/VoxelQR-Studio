@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.0.0",
-  "productVersion": "v1.2.0",
+  "productVersion": "v1.2.1",
   "captures": [
     {
       "pairId": "pixel-wanderer-scene",
-      "version": "v1.2.0",
+      "version": "v1.2.1",
       "theme": "wanderer",
       "locale": "en",
-      "relativePath": "docs/assets/v1.2.0/pixel-wanderer-scene.en.png",
+      "relativePath": "docs/assets/v1.2.1/pixel-wanderer-scene.en.png",
       "bytes": 879733,
       "sha256": "a33f0172a712abc30d3976ed99db32be0072f330c1f59186a42e42adc2bcb3c5",
       "payload": "https://example.com/voxelqr-studio",
@@ -102,17 +102,17 @@
       "captureSource": {
         "kind": "actual-application",
         "runtime": "web",
-        "productVersion": "v1.2.0",
+        "productVersion": "v1.2.1",
         "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
         "synthetic": false
       }
     },
     {
       "pairId": "pixel-wanderer-scene",
-      "version": "v1.2.0",
+      "version": "v1.2.1",
       "theme": "wanderer",
       "locale": "zh-TW",
-      "relativePath": "docs/assets/v1.2.0/pixel-wanderer-scene.zh-TW.png",
+      "relativePath": "docs/assets/v1.2.1/pixel-wanderer-scene.zh-TW.png",
       "bytes": 874755,
       "sha256": "12df74e50909126888b2ce67525e6690e710df304b6e10d21a85888024fc624a",
       "payload": "https://example.com/voxelqr-studio",
@@ -207,17 +207,17 @@
       "captureSource": {
         "kind": "actual-application",
         "runtime": "web",
-        "productVersion": "v1.2.0",
+        "productVersion": "v1.2.1",
         "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
         "synthetic": false
       }
     },
     {
       "pairId": "voxel-kitty-scene",
-      "version": "v1.2.0",
+      "version": "v1.2.1",
       "theme": "kitty",
       "locale": "en",
-      "relativePath": "docs/assets/v1.2.0/voxel-kitty-scene.en.png",
+      "relativePath": "docs/assets/v1.2.1/voxel-kitty-scene.en.png",
       "bytes": 806128,
       "sha256": "8b9d7588c2775df8e69986c714c8e9f7c97a927bdef6894a58caee331cfe8d4e",
       "payload": "https://example.com/voxelqr-studio",
@@ -312,17 +312,17 @@
       "captureSource": {
         "kind": "actual-application",
         "runtime": "web",
-        "productVersion": "v1.2.0",
+        "productVersion": "v1.2.1",
         "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
         "synthetic": false
       }
     },
     {
       "pairId": "voxel-kitty-scene",
-      "version": "v1.2.0",
+      "version": "v1.2.1",
       "theme": "kitty",
       "locale": "zh-TW",
-      "relativePath": "docs/assets/v1.2.0/voxel-kitty-scene.zh-TW.png",
+      "relativePath": "docs/assets/v1.2.1/voxel-kitty-scene.zh-TW.png",
       "bytes": 801268,
       "sha256": "973ec1dcd12de56ed3f6faed0b204b94ad35f7482e2463faec83e283cf304faa",
       "payload": "https://example.com/voxelqr-studio",
@@ -417,17 +417,17 @@
       "captureSource": {
         "kind": "actual-application",
         "runtime": "web",
-        "productVersion": "v1.2.0",
+        "productVersion": "v1.2.1",
         "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
         "synthetic": false
       }
     },
     {
       "pairId": "scan-view",
-      "version": "v1.2.0",
+      "version": "v1.2.1",
       "theme": "sakura",
       "locale": "en",
-      "relativePath": "docs/assets/v1.2.0/scan-view.en.png",
+      "relativePath": "docs/assets/v1.2.1/scan-view.en.png",
       "bytes": 644470,
       "sha256": "59cb254db95f8cde557acfd56c40408818961bfe4c9d796dcaf56a6702bf5158",
       "payload": "https://example.com/voxelqr-studio",
@@ -521,7 +521,7 @@
       "captureSource": {
         "kind": "actual-application",
         "runtime": "web",
-        "productVersion": "v1.2.0",
+        "productVersion": "v1.2.1",
         "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
         "synthetic": false
       },
@@ -532,10 +532,10 @@
     },
     {
       "pairId": "scan-view",
-      "version": "v1.2.0",
+      "version": "v1.2.1",
       "theme": "sakura",
       "locale": "zh-TW",
-      "relativePath": "docs/assets/v1.2.0/scan-view.zh-TW.png",
+      "relativePath": "docs/assets/v1.2.1/scan-view.zh-TW.png",
       "bytes": 640237,
       "sha256": "ab523636e61f8b925309feecfe543b101c019ab58e26b7c157fdbfd317667223",
       "payload": "https://example.com/voxelqr-studio",
@@ -629,7 +629,7 @@
       "captureSource": {
         "kind": "actual-application",
         "runtime": "web",
-        "productVersion": "v1.2.0",
+        "productVersion": "v1.2.1",
         "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
         "synthetic": false
       },

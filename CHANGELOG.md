@@ -4,6 +4,12 @@
 
 # Changelog
 
+## 1.2.1 — ZIP compatibility, export checks and download guidance
+
+- The release ZIP uses forward slashes in folder paths so extraction tools can keep the offline instructions and screenshots together.
+- The export tests now check both ends of the size range, from a 25 × 25 grid for short inputs to a 177 × 177 grid exported as a 1379 × 1379 pixel PNG.
+- The download instructions identify the portable package and explain how to save a scene on a narrow screen.
+
 ## 1.2.0 — integrated landscapes and verified QR downloads
 
 - Five seasonal trees, Sunset and Ocean Waves carry parts of the QR pattern on the 3D models. The pattern follows the camera angle. The three corner markers stay visible from above.
@@ -39,6 +45,12 @@ Pixel Wanderer is a compact chibi character that scales proportionally with the 
 <a id="traditional-chinese"></a>
 
 # 變更紀錄
+
+## 1.2.1 — ZIP 相容性、匯出測試與下載說明
+
+- 發行 ZIP 改用正斜線分隔資料夾路徑，方便不同解壓縮工具還原離線說明與截圖的目錄結構。
+- 匯出測試已將短內容的預期尺寸修正為 25 × 25 格，並新增最大尺寸測試，檢查 177 × 177 格的 QR Code 能否匯出為 1379 × 1379 像素的 PNG。
+- 下載說明標明可攜版檔名，並補充窄螢幕上的場景圖儲存步驟。
 
 ## 1.2.0 — 場景融合與 QR 下載驗證
 

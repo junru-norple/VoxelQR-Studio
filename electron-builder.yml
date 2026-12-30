@@ -2,9 +2,9 @@ appId: app.voxelqr.studio
 productName: VoxelQR Studio
 copyright: Copyright © 2026 VoxelQR Studio contributors
 directories:
-  output: _workspace/build/v1.2.0/windows
+  output: _workspace/build/v1.2.1/windows
 files:
-  - from: _workspace/build/v1.2.0/single
+  - from: _workspace/build/v1.2.1/single
     to: build/desktop
   - from: electron
     to: electron

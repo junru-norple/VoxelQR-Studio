@@ -4,7 +4,7 @@
 
 # Architecture
 
-VoxelQR Studio 1.2.0 uses TypeScript, Three.js and Vite. The editor in `src/main.ts` coordinates input validity, theme selection, the camera and downloads. A single WebGL canvas renders the scene.
+VoxelQR Studio 1.2.1 uses TypeScript, Three.js and Vite. The editor in `src/main.ts` coordinates input validity, theme selection, the camera and downloads. A single WebGL canvas renders the scene.
 
 - `src/core/qr.ts` normalizes input and builds the matrix plus reserved cells with qrcode.
 - `src/scene/VoxelGarden.ts` owns the orthographic camera, animation and capture. `src/scene/surfaceProjection.ts` assigns landscape cells to geometry and samples them in the material shaders.
@@ -16,7 +16,7 @@ See [QR pipeline](QR_PIPELINE.md), [security](SECURITY.md) and [testing](TESTING
 
 # 架構
 
-VoxelQR Studio 1.2.0 採用 TypeScript、Three.js 與 Vite。`src/main.ts` 的編輯器管理輸入有效性、主題、鏡頭與下載。所有場景由單一 WebGL 畫布繪製。
+VoxelQR Studio 1.2.1 採用 TypeScript、Three.js 與 Vite。`src/main.ts` 的編輯器管理輸入有效性、主題、鏡頭與下載。所有場景由單一 WebGL 畫布繪製。
 
 - `src/core/qr.ts` 正規化輸入，透過 qrcode 建立矩陣與保留格。
 - `src/scene/VoxelGarden.ts` 負責正交鏡頭、動畫與擷取。`src/scene/surfaceProjection.ts` 把風景主題的碼格分配給幾何表面，在材質著色器裡取樣。

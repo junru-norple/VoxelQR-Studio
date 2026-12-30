@@ -15,6 +15,7 @@ import {
   sha256,
   themes,
   validationRoot,
+  validationVersion,
   waitForGarden,
   writeEvidence,
   checkWebBuild, extended,
@@ -38,8 +39,9 @@ const windowByTheme = {
   wanderer: 20,
 };
 const payloadCases = [
-  { name: 'minimum-n21', payload: 'X', expectedN: 21 },
-  { name: 'boundary-v1-last-n21', payload: 'X'.repeat(10), expectedN: 21 },
+  // Keep the original animation seeds independent of the corrected size labels.
+  { name: 'minimum-n25', seed: 'minimum-n21', payload: 'X', expectedN: 25 },
+  { name: 'boundary-v1-last-n25', seed: 'boundary-v1-last-n21', payload: 'X'.repeat(10), expectedN: 25 },
   { name: 'boundary-v2-first-n25', payload: 'X'.repeat(11), expectedN: 25 },
   { name: 'boundary-v3-last-n29', payload: 'X'.repeat(35), expectedN: 29 },
   { name: 'calibration-v4-first-n33', payload: 'X'.repeat(36), expectedN: 33 },
@@ -73,6 +75,41 @@ const exactRestoreKeys = [
   'particleMatricesExact', 'seedExact',
 ];
 
+// Check all animated inputs before the long pose sweep, then use the actual
+// download control at version 40-H. Keep these separate from the motion counts.
+async function checkExportBoundaries(page) {
+  const grids = [];
+  for (const { name, payload, expectedN } of payloadCases) {
+    await setPayloadAndWait(page, payload);
+    const size = await page.evaluate(() => window.__VOXELQR_TEST__.getQr().size);
+    assert(size === expectedN, `EXPORT_GRID_SIZE:${name}:N${size}`);
+    grids.push({ name, size });
+  }
+
+  const payload = '1'.repeat(3057);
+  await setPayloadAndWait(page, payload);
+  const size = await page.evaluate(() => window.__VOXELQR_TEST__.getQr().size);
+  assert(size === 177, `EXPORT_MAX_GRID_SIZE:N${size}`);
+  const downloads = [];
+  for (const theme of themes) {
+    await page.locator(`button[data-theme="${theme}"]`).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30_000 }),
+      page.locator('#export-qr').click(),
+    ]);
+    const filename = `VoxelQR-Studio-${theme}-top-view.png`;
+    assert(download.suggestedFilename() === filename, `EXPORT_MAX_NAME:${theme}`);
+    const file = path.join(validationRoot, 'downloads', 'maximum', filename);
+    await download.saveAs(file);
+    const bytes = await readFile(file);
+    const { width, height } = PNG.sync.read(bytes);
+    assert(width === 1379 && height === 1379, `EXPORT_MAX_DIMENSIONS:${theme}:${width}x${height}`);
+    assert(decodePng(bytes) === payload, `EXPORT_MAX_DECODE:${theme}`);
+    downloads.push({ theme, filename, width, height, sha256: sha256(bytes) });
+  }
+  return { grids, maximum: { size, digits: payload.length, downloads } };
+}
+
 if (extended) await extendedChecks();
 else await checkWebBuild('export', async (page) => {
   const expected = '把一段文字，種成可以掃描的庭園。';
@@ -104,7 +141,7 @@ else await checkWebBuild('export', async (page) => {
     }
   }
   assert(new Set(rows.map(row => row.sha256)).size === rows.length, 'DUPLICATE_EXPORT');
-  return { rows };
+  return { rows, boundaries: await checkExportBoundaries(page) };
 });
 
 async function extendedChecks() {
@@ -113,6 +150,7 @@ async function extendedChecks() {
   const debugRoot = path.join(validationRoot, 'downloads', 'export-r6-decode-debug');
   await mkdir(debugRoot, { recursive: true });
   const rows = [];
+  let boundaries;
   const consoleErrors = [];
   const externalRequests = [];
   const server = await createStaticServer(path.join(buildRoot, 'web'));
@@ -121,6 +159,8 @@ async function extendedChecks() {
   async function writePartial(failure = null, activeRow = null) {
     await writeFile(partialPath, `${JSON.stringify({
       schemaVersion: 'voxelqr-export-validation-v1',
+      version: validationVersion,
+      boundaries,
       generatedAtUtc: new Date().toISOString(),
       expectedSide,
       kittyPoseCountPerPayload,
@@ -152,6 +192,7 @@ async function extendedChecks() {
     await page.goto(`${server.origin}/`, { waitUntil: 'networkidle' });
     await waitForGarden(page);
     await setSceneAndWait(page);
+    boundaries = await checkExportBoundaries(page);
 
     for (const theme of executionThemes) {
       await page.evaluate((value) => window.__VOXELQR_TEST__.setTheme(value), theme);
@@ -167,7 +208,7 @@ async function extendedChecks() {
             api.setDiagnosticAnimationTime(null);
             api.setKittyTestSeed(seed);
             api.setDiagnosticAnimationTime(0);
-          }, `r6-export-${payloadCase.name}`);
+          }, `r6-export-${payloadCase.seed ?? payloadCase.name}`);
         } else {
           await page.evaluate(() => window.__VOXELQR_TEST__.setDiagnosticAnimationTime(0));
           await setScanAndWait(page);
@@ -318,6 +359,8 @@ async function extendedChecks() {
     };
     const report = {
       schemaVersion: 'voxelqr-export-validation-v1',
+      version: validationVersion,
+      boundaries,
       generatedAtUtc: new Date().toISOString(),
       exportContract: 'r6',
       expectedSide,

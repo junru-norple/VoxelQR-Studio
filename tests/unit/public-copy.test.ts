@@ -5,7 +5,7 @@ const read = (file: string) => readFile(file, 'utf8');
 const publicDocumentation = [
   'README.md',
   'README_FIRST.txt',
-  'RELEASE_NOTES_v1.2.0.md',
+  'RELEASE_NOTES_v1.2.1.md',
   'CHANGELOG.md',
   'docs/ARCHITECTURE.md',
   'docs/DESIGN.md',
@@ -15,12 +15,12 @@ const publicDocumentation = [
   'docs/TESTING.md',
 ] as const;
 const localizedAssets = [
-  'docs/assets/v1.2.0/pixel-wanderer-scene.en.png',
-  'docs/assets/v1.2.0/pixel-wanderer-scene.zh-TW.png',
-  'docs/assets/v1.2.0/voxel-kitty-scene.en.png',
-  'docs/assets/v1.2.0/voxel-kitty-scene.zh-TW.png',
-  'docs/assets/v1.2.0/scan-view.en.png',
-  'docs/assets/v1.2.0/scan-view.zh-TW.png',
+  'docs/assets/v1.2.1/pixel-wanderer-scene.en.png',
+  'docs/assets/v1.2.1/pixel-wanderer-scene.zh-TW.png',
+  'docs/assets/v1.2.1/voxel-kitty-scene.en.png',
+  'docs/assets/v1.2.1/voxel-kitty-scene.zh-TW.png',
+  'docs/assets/v1.2.1/scan-view.en.png',
+  'docs/assets/v1.2.1/scan-view.zh-TW.png',
 ] as const;
 
 describe('current public bilingual copy contract', () => {
@@ -48,15 +48,15 @@ describe('current public bilingual copy contract', () => {
       expect(notices).toContain(credit);
     }
     const releases = 'https://github.com/junru-norple/VoxelQR-Studio/releases/';
-    const zip = releases + 'download/v1.2.0/VoxelQR-Studio-v1.2.0.zip';
-    for (const doc of [readme, await read('RELEASE_NOTES_v1.2.0.md')]) {
-      for (const url of [zip, zip + '.sha256', releases + 'tag/v1.2.0']) {
+    const zip = releases + 'download/v1.2.1/VoxelQR-Studio-v1.2.1.zip';
+    for (const doc of [readme, await read('RELEASE_NOTES_v1.2.1.md')]) {
+      for (const url of [zip, zip + '.sha256', releases + 'tag/v1.2.1']) {
         expect(doc.split('](' + url + ')')).toHaveLength(3);
       }
     }
-    expect(readmeFirst.split(releases + 'tag/v1.2.0')).toHaveLength(3);
+    expect(readmeFirst.split(releases + 'tag/v1.2.1')).toHaveLength(3);
     for (const asset of localizedAssets) expect(readme).toContain(asset);
-    expect(readme).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01])/i);
+    expect(readme).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01]|2\.0)/i);
   });
 
   it('keeps formal public copy free of internal workflow language and obsolete names', async () => {
@@ -64,7 +64,7 @@ describe('current public bilingual copy contract', () => {
       Promise.all(publicDocumentation.map(read)).then((parts) => parts.join('\n')),
       read('README.md'),
       read('README_FIRST.txt'),
-      read('RELEASE_NOTES_v1.2.0.md'),
+      read('RELEASE_NOTES_v1.2.1.md'),
       read('src/i18n.ts'),
     ]);
     expect(documents).not.toMatch(/28%\s*[–-]\s*35%/u);
@@ -73,7 +73,7 @@ describe('current public bilingual copy contract', () => {
     expect(documents).not.toMatch(/\bR(?:[3-9]|[1-9][0-9])\b/u);
     expect(documents).not.toMatch(/\bcandidate\b|\brejected\b|accepted\s+(?:R5\s+appearance|baseline|v1\.1\.0\s+product\s+baseline)/i);
     expect(documents).not.toMatch(/候選|退件|人工驗收|已接受的\s*v1\.1\.0\s*產品基線/u);
-    expect(documents).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01])/i);
+    expect(documents).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01]|2\.0)/i);
     expect(documents).not.toMatch(/Summer tree|Snow tree|Ocean waves/u);
     expect(documents).not.toMatch(/夏樹|雪樹/u);
 
@@ -91,7 +91,7 @@ describe('current public bilingual copy contract', () => {
     expect(i18n).toContain("sunset: '日落'");
     expect(i18n).toContain("kitty: 'Voxel Kitty'");
 
-    for (const phrase of ['Top-down scan', 'VoxelQR Studio v1.2.0', '俯視掃描', '下載 QR 圖', 'jsQR', '1001', 'VoxelQR-Studio-v1.2.0.zip']) expect(readme).toContain(phrase);
+    for (const phrase of ['Top-down scan', 'VoxelQR Studio v1.2.1', '俯視掃描', '下載 QR 圖', 'jsQR', '1001', 'VoxelQR-Studio-v1.2.1.zip']) expect(readme).toContain(phrase);
     expect(readme).not.toMatch(/occupies about 8%|Product mechanics are unchanged|產品機制與 v1\.1\.0 相同/);
   });
 

@@ -6,7 +6,7 @@
     { "path": "CHANGELOG.md", "finalNewline": false },
     { "path": "README.md", "finalNewline": false },
     { "path": "README_FIRST.txt", "finalNewline": false },
-    { "path": "RELEASE_NOTES_v1.2.0.md", "finalNewline": false },
+    { "path": "RELEASE_NOTES_v1.2.1.md", "finalNewline": false },
     { "path": "docs/ARCHITECTURE.md", "finalNewline": false },
     { "path": "docs/DESIGN.md", "finalNewline": false },
     { "path": "docs/QR_PIPELINE.md", "finalNewline": false },

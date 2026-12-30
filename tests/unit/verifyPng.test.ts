@@ -1,7 +1,9 @@
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStudioQr } from '../../src/core/qr';
 import { verifyPng } from '../../src/core/verifyPng';
+import { TOP_DOWN_EXPORT_MARGIN_MODULES, topDownExportSide } from '../../src/scene/VoxelGarden';
 
 describe('PNG verification', () => {
   // Stand in for the browser's native-size image and canvas APIs in Node.
@@ -35,6 +37,23 @@ describe('PNG verification', () => {
     expect(await verifyPng(png, payload)).toBe(true);
     expect(await verifyPng(png, payload.normalize('NFC'))).toBe(false);
     expect(await verifyPng(png, payload + ' ')).toBe(false);
+  });
+
+  it.each([
+    ['X', 1, 25, 1001],
+    ['X', 10, 25, 1001],
+    ['X', 11, 25, 1001],
+    ['1', 3057, 177, 1379],
+  ] as const)('decodes the studio PNG for %s × %i at %i modules and %i pixels', async (character, count, size, side) => {
+    const payload = character.repeat(count);
+    const qr = createStudioQr(payload, 'text');
+    expect(qr.size).toBe(size);
+    const width = topDownExportSide(qr.size);
+    expect(width).toBe(side);
+    const png = await QRCode.toDataURL(payload, {
+      errorCorrectionLevel: 'H', version: (qr.size - 17) / 4, margin: TOP_DOWN_EXPORT_MARGIN_MODULES / 2, width,
+    });
+    expect(await verifyPng(png, payload, qr.size + TOP_DOWN_EXPORT_MARGIN_MODULES)).toBe(true);
   });
 
   it('reads a dense version 40 PNG at fractional pitch without substituting the expected data', async () => {

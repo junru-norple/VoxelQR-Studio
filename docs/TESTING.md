@@ -30,6 +30,8 @@ npm run validate:phase0-a
 npm run validate:phase0-b
 ```
 
+The export check covers short inputs with a 25 × 25 grid and a 177 × 177 grid exported as a 1379 × 1379 pixel PNG. To sample the animated scenes at multiple points in time, run `npm run validate:export -- --extended` after the web build. This optional check takes longer than the standard run.
+
 After publication, run `npm run validate:phase0-a:live -- --config <path>` with an independently recorded release manifest containing the expected commit and attachment digests. The configuration for v1.1.1 is a historical example.
 
 Browser checks need WebGL 2. Windows runtime validation needs a session that permits launching the portable executable. A successful build alone does not demonstrate an interactive window. See [release validation](RELEASE_VALIDATION.md).
@@ -63,6 +65,8 @@ npm run audit:licenses
 npm run validate:phase0-a
 npm run validate:phase0-b
 ```
+
+匯出測試涵蓋短內容使用的 25 × 25 格，也檢查 177 × 177 格的 QR Code 能否匯出為 1379 × 1379 像素的 PNG。若要在多個時間點擷取動態場景，請在建置網頁版後執行 `npm run validate:export -- --extended`。這項選用的進階檢查比一般測試更耗時。
 
 發布後可執行 `npm run validate:phase0-a:live -- --config <path>`。指定獨立保存的該版發行清單，其中須有預期的提交與附件摘要。v1.1.1 的設定為歷史範例。
 
