@@ -22,7 +22,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 640,
     show: false,
-    backgroundColor: '#e6f1ed',
+    backgroundColor: '#101116',
     autoHideMenuBar: true,
     title: 'VoxelQR Studio',
     webPreferences: {
@@ -50,20 +50,19 @@ function createWindow() {
   });
   window.once('ready-to-show', () => window.show());
   const sourceRoot = path.join(__dirname, '..');
-  const sourceParent = path.dirname(sourceRoot);
-  const developmentWorkspace = path.basename(sourceParent).toLowerCase() === '_workspace'
-    ? sourceParent
-    : path.join(sourceRoot, '_workspace');
+  const developmentWorkspace = path.join(sourceRoot, '_workspace');
   const entryPoint = app.isPackaged
     ? path.join(__dirname, '..', 'build', 'desktop', 'index.html')
-    : path.join(developmentWorkspace, 'build', 'v1.1.1', 'desktop', 'index.html');
+    : path.join(developmentWorkspace, 'build', 'v1.2.0', 'single', 'index.html');
   window.loadFile(entryPoint).catch((error) => console.error('WINDOW_LOAD_REJECTED', error));
 }
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler((contents, permission) => permission === 'fullscreen' && contents?.getURL().startsWith('file://'));
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+    callback(permission === 'fullscreen' && contents.getURL().startsWith('file://'));
+  });
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isAllowedRuntimeUrl(details.url) }));
   createWindow();
   app.on('activate', () => {

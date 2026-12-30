@@ -1,3 +1,7 @@
+import { sculptSeasonal } from './seasonal';
+import { refineLandscape, oceanHeight, oceanFoam } from './landscapeArt';
+import { sculptCharacter, articulateCharacter, type SkinJoint } from './characterArt';
+import { sculptSakura } from './sakura';
 import * as THREE from 'three';
 import type { CanonicalQr } from '../core/qr';
 import { THEMES, type StudioThemeId, type ThemeDefinition, type ThemeId } from '../themes';
@@ -81,14 +85,6 @@ export const HERO_AREA_WINDOW_SECONDS: Record<StudioThemeId, number> = {
 };
 
 const SURFACE_SHELL_THICKNESS = MICRO_STEP * 1.55;
-const SNOW_LOAD_HORIZONTAL_SCALE = 1.52;
-const TREE_AUTHORING_SCALE: Record<'sakura' | 'summer' | 'maple' | 'ginkgo' | 'snow', number> = {
-  sakura: 0.95,
-  summer: 0.98,
-  maple: 0.968,
-  ginkgo: 1,
-  snow: 1,
-};
 const SUN_MICRO_STEP = 0.32;
 const SUN_MICRO_EDGE = 0.288;
 const SUN_MICRO_HEIGHT = 0.272;
@@ -142,6 +138,8 @@ export type MotionLayer =
 export type ParticleKind = 'petal' | 'warm-mote' | 'maple-leaf' | 'ginkgo-fan' | 'snowflake' | 'sun-mote' | 'foam' | 'mint-mote' | 'gold-mote';
 
 export interface BodyState {
+  joint?: SkinJoint;
+  studioColor?: THREE.Color;
   x: number;
   z: number;
   baseY: number;
@@ -461,109 +459,6 @@ function addColumn(
   }
 }
 
-interface TreeSegmentSpec {
-  id: string;
-  parentId: string;
-  start: [number, number, number];
-  end: [number, number, number];
-  startRadius: number;
-  endRadius: number;
-  depth: 1 | 2;
-  group: number;
-}
-
-interface TreeClusterSpec {
-  id: string;
-  parentId: string;
-  center: [number, number, number];
-  radius: [number, number, number];
-  group: number;
-  snow?: boolean;
-}
-
-interface TreeSpeciesSpec {
-  archetype: NonNullable<V8HeroMetrics['treeStructure']>['archetype'];
-  height: number;
-  trunkTop: [number, number, number];
-  trunkRadius: [number, number];
-  primary: TreeSegmentSpec[];
-  secondary: TreeSegmentSpec[];
-  clusters: TreeClusterSpec[];
-}
-
-function addTaperedSegment(
-  context: BuildContext,
-  spec: TreeSegmentSpec | {
-    id: string;
-    parentId: string | null;
-    start: [number, number, number];
-    end: [number, number, number];
-    startRadius: number;
-    endRadius: number;
-    depth: 0;
-    group: number;
-  },
-  treeHeight: number,
-  color: string,
-  semantic: 'trunk' | 'branch',
-  layer: 'anchored' | 'primary' | 'secondary',
-  seededWind: number,
-): void {
-  const start = new THREE.Vector3(...spec.start);
-  const end = new THREE.Vector3(...spec.end);
-  const axis = end.clone().sub(start);
-  const length = axis.length();
-  if (length <= 0.001) return;
-  const direction = axis.clone().normalize();
-  const helper = Math.abs(direction.y) > 0.88 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-  const tangent = new THREE.Vector3().crossVectors(direction, helper).normalize();
-  const bitangent = new THREE.Vector3().crossVectors(direction, tangent).normalize();
-  const alongSteps = Math.max(1, Math.ceil(length / (MICRO_STEP * 0.78)));
-  for (let step = 0; step <= alongSteps; step += 1) {
-    const amount = step / alongSteps;
-    const center = start.clone().lerp(end, amount);
-    const radius = THREE.MathUtils.lerp(spec.startRadius, spec.endRadius, amount);
-    const rings = radius > 1.05 ? [radius, radius * 0.56] : radius > 0.48 ? [radius] : [0];
-    for (const ringRadius of rings) {
-      const circumference = Math.max(MICRO_STEP, Math.PI * 2 * Math.max(ringRadius, MICRO_STEP * 0.5));
-      const radialSteps = ringRadius === 0 ? 1 : Math.max(6, Math.ceil(circumference / (MICRO_STEP * 0.9)));
-      for (let radial = 0; radial < radialSteps; radial += 1) {
-        const angle = radial / radialSteps * Math.PI * 2;
-        const point = center.clone()
-          .addScaledVector(tangent, Math.cos(angle) * ringRadius)
-          .addScaledVector(bitangent, Math.sin(angle) * ringRadius);
-        const anchored = layer === 'anchored' || point.y <= 3.8;
-        addVoxel(context, point.x, point.y, point.z, color, semantic, anchored ? 'anchored' : layer, spec.id, {
-          amplitude: anchored ? 0 : layer === 'primary' ? 0.15 : 0.21,
-          phase: seededWind + spec.group * 0.41 + amount * 0.12,
-          rotationY: Math.atan2(direction.x, direction.z),
-          motionGroup: spec.group,
-          treeHeight,
-          lineageId: spec.id,
-          parentLineageId: spec.parentId,
-          lineageDepth: spec.depth,
-          restHeightRatio: THREE.MathUtils.clamp(point.y / treeHeight, 0, 1),
-          restRadial: Math.hypot(point.x, point.z),
-        });
-      }
-    }
-    if (radius > 0.48) {
-      addVoxel(context, center.x, center.y, center.z, color, semantic, center.y <= 3.8 ? 'anchored' : layer, spec.id, {
-        amplitude: center.y <= 3.8 ? 0 : layer === 'primary' ? 0.15 : 0.21,
-        phase: seededWind + spec.group * 0.41 + amount * 0.12,
-        rotationY: Math.atan2(direction.x, direction.z),
-        motionGroup: spec.group,
-        treeHeight,
-        lineageId: spec.id,
-        parentLineageId: spec.parentId,
-        lineageDepth: spec.depth,
-        restHeightRatio: THREE.MathUtils.clamp(center.y / treeHeight, 0, 1),
-        restRadial: Math.hypot(center.x, center.z),
-      });
-    }
-  }
-}
-
 type SurfaceColor = string | ((x: number, y: number, z: number, normalized: number) => string);
 
 /**
@@ -615,363 +510,22 @@ function fillEllipsoidSurface(
   }
 }
 
-function addTreeCrownSurface(
-  context: BuildContext,
-  id: 'sakura' | 'summer' | 'maple' | 'ginkgo' | 'snow',
-  spec: TreeSpeciesSpec,
-  seededWind: number,
-): void {
-  // Snow is authored as branch-attached loads below. A shared footprint shell
-  // would turn the conifer back into the prohibited stack of white discs.
-  if (id === 'snow') return;
-  const extent = 15.8;
-  const steps = Math.ceil(extent / MICRO_STEP);
-  const palette = [context.theme.mid, context.theme.bright, context.theme.highlight];
-  for (let iz = -steps; iz <= steps; iz += 1) {
-    const z = iz * MICRO_STEP;
-    for (let ix = -steps; ix <= steps; ix += 1) {
-      const x = ix * MICRO_STEP;
-      const angle = Math.atan2(z, x);
-      let normalized = Infinity;
-      let boundary = 1;
-      let gap = false;
-      let y = 0;
-      let lowerY = 0;
-      if (id === 'sakura') {
-        normalized = Math.hypot((x + 3.2) / 13.35, (z - 0.3) / 12.75);
-        boundary = 1 + Math.sin(angle * 3 + 0.4) * 0.1 + Math.cos(angle * 5 - 0.7) * 0.07;
-        gap = ((x - 1.5) / 2.5) ** 2 + ((z + 2.2) / 2) ** 2 < 1
-          || ((x + 5.2) / 1.55) ** 2 + ((z - 4.2) / 1.9) ** 2 < 1;
-        y = 15.7 + (1 - normalized) * 3.4
-          + Math.abs(Math.sin(angle * 3 + 0.25)) * 1.9
-          + Math.sin(x * 0.41 + z * 0.27) * 0.65 + x * 0.035;
-        lowerY = 14.05 + (1 - normalized) * 0.8
-          + Math.abs(Math.cos(angle * 2 - 0.35)) * 0.42
-          + Math.cos(x * 0.23 - z * 0.31) * 0.22;
-      } else if (id === 'summer') {
-        normalized = Math.hypot((x - 0.25) / 12.9, (z - 0.1) / 12.55);
-        boundary = 1 + Math.sin(angle * 4 + 0.8) * 0.035 + Math.cos(angle * 7) * 0.025;
-        y = 15.15 + (1 - normalized ** 2) * 7.2 + Math.sin(x * 0.33 - z * 0.29) * 0.45;
-        lowerY = 13.35 + (1 - normalized ** 2) * 1.5 + Math.cos(x * 0.25 + z * 0.21) * 0.25;
-      } else if (id === 'maple') {
-        normalized = Math.hypot((x + 1.6) / 13.8, (z - 0.8) / 11);
-        boundary = 1 + Math.sin(angle * 5 + 0.65) * 0.19 + Math.cos(angle * 3 - 0.4) * 0.12;
-        const normalizedAngle = positiveModulo(angle, Math.PI * 2);
-        gap = normalized > 0.48 && normalizedAngle > 5.45 && normalizedAngle < 6.2;
-        y = 15.6 + (1 - normalized) * 7 + Math.sin(angle * 5) + x * 0.075;
-        lowerY = 13.7 + (1 - normalized) * 1.35 + Math.sin(angle * 3 - 0.4) * 0.38 + x * 0.02;
-      } else {
-        normalized = Math.hypot(x / 11.95, (z - 0.15) / 15.25);
-        boundary = 1 + Math.cos(angle * 4 + 0.3) * 0.035;
-        const normalizedAngle = positiveModulo(angle, Math.PI * 2);
-        const radialFanGap = normalized > 0.3 && (
-          (normalizedAngle > 0.72 && normalizedAngle < 0.86)
-          || (normalizedAngle > 1.8 && normalizedAngle < 1.94)
-          || (normalizedAngle > 3.55 && normalizedAngle < 3.69)
-          || (normalizedAngle > 4.7 && normalizedAngle < 4.84)
-        );
-        gap = radialFanGap
-          || (Math.abs(x + 3.6) < 0.72 && z > -1 && z < 8.8)
-          || (Math.abs(x - 3) < 0.68 && z > 1.2 && z < 10.2);
-        y = 15.1 + (1 - normalized) * 9.4 + Math.cos(x * 0.35) * 0.55 + z * 0.025;
-        lowerY = 14.2 + (1 - normalized) * 3.4 + Math.cos(angle * 3) * 0.35 + z * 0.015;
-      }
-      if (normalized > boundary || gap) continue;
-      const sector = positiveModulo(Math.floor(positiveModulo(angle, Math.PI * 2) / (Math.PI * 2) * spec.primary.length), spec.primary.length);
-      const parent = spec.primary[sector];
-      const crownOptions: AddVoxelOptions = {
-        amplitude: id === 'summer' ? 0.34 : id === 'ginkgo' ? 0.26 : 0.3,
-        phase: seededWind + parent.group * 0.43 + Math.hypot(x, z) * 0.027,
-        rotationY: Math.sin(x * 1.31 + y * 0.47 + z * 0.83) * 0.11,
-        motionGroup: parent.group,
-        treeHeight: spec.height,
-        lineageId: id + '-crown-surface-' + sector,
-        parentLineageId: parent.id,
-        lineageDepth: 3,
-        restHeightRatio: THREE.MathUtils.clamp(y / spec.height, 0, 1),
-        restRadial: Math.hypot(x, z),
-      };
-      addVoxel(context, x, y, z, palette[positiveModulo(ix * 3 + iz * 5, palette.length)], 'canopy', 'canopy', id + '-crown-upper-' + sector, crownOptions);
-      addVoxel(context, x, lowerY, z, palette[positiveModulo(ix * 3 + iz * 5 + 1, palette.length)], 'canopy', 'canopy', id + '-crown-lower-' + sector, {
-        ...crownOptions,
-        phase: crownOptions.phase! + 0.19,
-        rotationY: Math.sin(x * 1.07 + lowerY * 0.39 + z * 0.71) * 0.11,
-        lineageId: id + '-crown-lower-' + sector,
-        restHeightRatio: THREE.MathUtils.clamp(lowerY / spec.height, 0, 1),
-      });
-    }
-  }
-}
-
-function buildTree(context: BuildContext, id: ThemeId): void {
-  const definition = context.theme;
-  const seededWind = context.random() * Math.PI * 2;
-  const species: Record<'sakura' | 'summer' | 'maple' | 'ginkgo' | 'snow', TreeSpeciesSpec> = {
-    sakura: {
-      archetype: 'irregular-open-umbrella', height: 20.4, trunkTop: [0.35, 11.2, 0.2], trunkRadius: [1.52, 0.72],
-      primary: [
-        { id: 'sakura-primary-west', parentId: 'trunk', start: [0.1, 7.2, 0.1], end: [-7.2, 13.5, -2.2], startRadius: 0.8, endRadius: 0.43, depth: 1, group: 1 },
-        { id: 'sakura-primary-east', parentId: 'trunk', start: [0.2, 8, 0], end: [7.7, 14.1, -0.8], startRadius: 0.76, endRadius: 0.4, depth: 1, group: 2 },
-        { id: 'sakura-primary-north', parentId: 'trunk', start: [0.25, 8.7, 0.15], end: [-1.8, 14.7, 7.1], startRadius: 0.7, endRadius: 0.38, depth: 1, group: 3 },
-        { id: 'sakura-primary-south', parentId: 'trunk', start: [0.3, 9.3, 0.1], end: [3.5, 15, -6.3], startRadius: 0.66, endRadius: 0.36, depth: 1, group: 4 },
-      ],
-      secondary: [
-        { id: 'sakura-secondary-west-tip', parentId: 'sakura-primary-west', start: [-4.6, 11.2, -1.4], end: [-10.5, 15.5, -4], startRadius: 0.46, endRadius: 0.28, depth: 2, group: 1 },
-        { id: 'sakura-secondary-west-back', parentId: 'sakura-primary-west', start: [-5.1, 11.8, -1.5], end: [-7.8, 15.4, 3.5], startRadius: 0.42, endRadius: 0.25, depth: 2, group: 1 },
-        { id: 'sakura-secondary-east-tip', parentId: 'sakura-primary-east', start: [4.7, 11.8, -0.5], end: [10.2, 16, -2.5], startRadius: 0.44, endRadius: 0.26, depth: 2, group: 2 },
-        { id: 'sakura-secondary-east-front', parentId: 'sakura-primary-east', start: [5.1, 12.1, -0.55], end: [8.3, 15.6, 4], startRadius: 0.4, endRadius: 0.24, depth: 2, group: 2 },
-        { id: 'sakura-secondary-north-left', parentId: 'sakura-primary-north', start: [-1.1, 12.3, 4.4], end: [-5.2, 16.4, 9], startRadius: 0.4, endRadius: 0.24, depth: 2, group: 3 },
-        { id: 'sakura-secondary-north-tip', parentId: 'sakura-primary-north', start: [-1.5, 13.4, 5.7], end: [1.1, 16.2, 10], startRadius: 0.38, endRadius: 0.23, depth: 2, group: 3 },
-        { id: 'sakura-secondary-south-tip', parentId: 'sakura-primary-south', start: [2.3, 12.6, -4.1], end: [5.7, 16.1, -9.2], startRadius: 0.4, endRadius: 0.23, depth: 2, group: 4 },
-      ],
-      clusters: [
-        { id: 'sakura-cluster-inner-west', parentId: 'sakura-primary-west', center: [-3, 16.9, -1], radius: [7.5, 2.1, 6.6], group: 1 },
-        { id: 'sakura-cluster-inner-east', parentId: 'sakura-primary-east', center: [3.2, 17.4, 1], radius: [7.2, 2, 6.3], group: 2 },
-        { id: 'sakura-cluster-inner-north', parentId: 'sakura-primary-north', center: [-0.4, 17.2, 5], radius: [6.5, 2, 5.7], group: 3 },
-        { id: 'sakura-cluster-west-far', parentId: 'sakura-secondary-west-tip', center: [-10.2, 16.7, -3.9], radius: [3.2, 2.35, 3.1], group: 1 },
-        { id: 'sakura-cluster-west-open', parentId: 'sakura-secondary-west-back', center: [-7.3, 17.1, 3.5], radius: [3.4, 2.15, 3.2], group: 1 },
-        { id: 'sakura-cluster-east-far', parentId: 'sakura-secondary-east-tip', center: [10, 17.1, -2.7], radius: [3.25, 2.2, 3], group: 2 },
-        { id: 'sakura-cluster-east-front', parentId: 'sakura-secondary-east-front', center: [8, 16.8, 4.2], radius: [3.55, 2.3, 3.3], group: 2 },
-        { id: 'sakura-cluster-north-left', parentId: 'sakura-secondary-north-left', center: [-5, 17.4, 8.7], radius: [3.35, 2.25, 3.1], group: 3 },
-        { id: 'sakura-cluster-north-tip', parentId: 'sakura-secondary-north-tip', center: [1, 17.5, 9.5], radius: [3.6, 2.15, 3.15], group: 3 },
-        { id: 'sakura-cluster-south', parentId: 'sakura-secondary-south-tip', center: [5.5, 17.2, -8.9], radius: [3.5, 2.25, 3.2], group: 4 },
-        { id: 'sakura-cluster-high-gap', parentId: 'sakura-primary-east', center: [2.6, 18.1, 1], radius: [3.1, 2.1, 3], group: 5 },
-      ],
-    },
-    summer: {
-      archetype: 'broad-mature-rounded', height: 20.8, trunkTop: [-0.2, 11.7, 0.35], trunkRadius: [1.72, 0.82],
-      primary: [
-        { id: 'summer-primary-west', parentId: 'trunk', start: [-0.05, 6.8, 0.1], end: [-8.6, 13.2, -1.4], startRadius: 0.92, endRadius: 0.48, depth: 1, group: 1 },
-        { id: 'summer-primary-east', parentId: 'trunk', start: [-0.1, 7.4, 0.2], end: [8.8, 13.6, 1.1], startRadius: 0.9, endRadius: 0.47, depth: 1, group: 2 },
-        { id: 'summer-primary-north', parentId: 'trunk', start: [-0.15, 8.2, 0.25], end: [-1.8, 14.1, 8.5], startRadius: 0.82, endRadius: 0.44, depth: 1, group: 3 },
-        { id: 'summer-primary-south', parentId: 'trunk', start: [-0.12, 8.8, 0.2], end: [1.4, 14.5, -8.2], startRadius: 0.78, endRadius: 0.42, depth: 1, group: 4 },
-        { id: 'summer-primary-crown', parentId: 'trunk', start: [-0.18, 9.1, 0.3], end: [3, 16.1, 3.4], startRadius: 0.68, endRadius: 0.36, depth: 1, group: 5 },
-      ],
-      secondary: [
-        { id: 'summer-secondary-west-north', parentId: 'summer-primary-west', start: [-5.3, 10.7, -0.8], end: [-11.1, 15, 3.2], startRadius: 0.5, endRadius: 0.28, depth: 2, group: 1 },
-        { id: 'summer-secondary-west-south', parentId: 'summer-primary-west', start: [-5.8, 11, -1], end: [-10.4, 14.8, -5.7], startRadius: 0.47, endRadius: 0.27, depth: 2, group: 1 },
-        { id: 'summer-secondary-east-north', parentId: 'summer-primary-east', start: [5.5, 11.3, 0.7], end: [11, 15.3, 5.1], startRadius: 0.49, endRadius: 0.27, depth: 2, group: 2 },
-        { id: 'summer-secondary-east-south', parentId: 'summer-primary-east', start: [5.8, 11.5, 0.8], end: [10.8, 15, -4], startRadius: 0.46, endRadius: 0.26, depth: 2, group: 2 },
-        { id: 'summer-secondary-north-left', parentId: 'summer-primary-north', start: [-1.1, 11.8, 5.2], end: [-5.5, 15.5, 10.5], startRadius: 0.45, endRadius: 0.26, depth: 2, group: 3 },
-        { id: 'summer-secondary-north-tip', parentId: 'summer-primary-north', start: [-1.4, 12.4, 6.1], end: [2.2, 15.7, 11], startRadius: 0.43, endRadius: 0.25, depth: 2, group: 3 },
-        { id: 'summer-secondary-south-left', parentId: 'summer-primary-south', start: [0.8, 12.1, -5.1], end: [-4.2, 15.2, -10.6], startRadius: 0.43, endRadius: 0.25, depth: 2, group: 4 },
-        { id: 'summer-secondary-south-tip', parentId: 'summer-primary-south', start: [1.1, 12.8, -6.1], end: [5.2, 15.6, -10.3], startRadius: 0.41, endRadius: 0.24, depth: 2, group: 4 },
-      ],
-      clusters: [
-        { id: 'summer-cluster-center', parentId: 'summer-primary-crown', center: [0.3, 16.2, 0.4], radius: [8, 4, 7.4], group: 5 },
-        { id: 'summer-cluster-west-north', parentId: 'summer-secondary-west-north', center: [-9, 15.8, 3], radius: [4.3, 3.35, 4.2], group: 1 },
-        { id: 'summer-cluster-west-south', parentId: 'summer-secondary-west-south', center: [-9.2, 15.6, -5.1], radius: [4.2, 3.25, 4], group: 1 },
-        { id: 'summer-cluster-east-north', parentId: 'summer-secondary-east-north', center: [9.2, 16, 4.6], radius: [4.1, 3.35, 4], group: 2 },
-        { id: 'summer-cluster-east-south', parentId: 'summer-secondary-east-south', center: [9.4, 15.7, -3.8], radius: [4.25, 3.2, 4], group: 2 },
-        { id: 'summer-cluster-north', parentId: 'summer-secondary-north-tip', center: [0.8, 16.4, 9.1], radius: [4.8, 3.45, 4.1], group: 3 },
-        { id: 'summer-cluster-south', parentId: 'summer-secondary-south-tip', center: [1.8, 16, -8.8], radius: [4.7, 3.3, 4.2], group: 4 },
-        { id: 'summer-cluster-high', parentId: 'summer-primary-crown', center: [3.4, 18.1, 2.8], radius: [3.8, 2.6, 3.7], group: 5 },
-      ],
-    },
-    maple: {
-      archetype: 'skew-radial-asymmetric', height: 21.4, trunkTop: [1.6, 12.4, -0.55], trunkRadius: [1.55, 0.72],
-      primary: [
-        { id: 'maple-primary-long-west', parentId: 'trunk', start: [0.5, 6.9, -0.1], end: [-10.2, 14.2, -3.2], startRadius: 0.86, endRadius: 0.42, depth: 1, group: 1 },
-        { id: 'maple-primary-east-high', parentId: 'trunk', start: [0.8, 8.1, -0.2], end: [9, 16.1, 2.4], startRadius: 0.74, endRadius: 0.36, depth: 1, group: 2 },
-        { id: 'maple-primary-north', parentId: 'trunk', start: [1.05, 9, -0.35], end: [-2.2, 16.3, 8.7], startRadius: 0.7, endRadius: 0.35, depth: 1, group: 3 },
-        { id: 'maple-primary-short-south', parentId: 'trunk', start: [1.2, 9.6, -0.4], end: [4.6, 15, -6.2], startRadius: 0.62, endRadius: 0.32, depth: 1, group: 4 },
-        { id: 'maple-primary-spire', parentId: 'trunk', start: [1.3, 10.1, -0.45], end: [4, 19.2, -0.2], startRadius: 0.58, endRadius: 0.28, depth: 1, group: 5 },
-      ],
-      secondary: [
-        { id: 'maple-secondary-west-extension', parentId: 'maple-primary-long-west', start: [-6.1, 11.4, -2], end: [-12.4, 16.2, -5.1], startRadius: 0.46, endRadius: 0.24, depth: 2, group: 1 },
-        { id: 'maple-secondary-west-north', parentId: 'maple-primary-long-west', start: [-6.7, 11.8, -2.1], end: [-8.4, 16.4, 4.2], startRadius: 0.42, endRadius: 0.23, depth: 2, group: 1 },
-        { id: 'maple-secondary-east-tip', parentId: 'maple-primary-east-high', start: [5.5, 12.7, 1.3], end: [11.1, 18, 5.4], startRadius: 0.4, endRadius: 0.22, depth: 2, group: 2 },
-        { id: 'maple-secondary-east-gap', parentId: 'maple-primary-east-high', start: [5.7, 13, 1.4], end: [10.4, 17.2, -2.6], startRadius: 0.37, endRadius: 0.21, depth: 2, group: 2 },
-        { id: 'maple-secondary-north-left', parentId: 'maple-primary-north', start: [-0.8, 13.1, 5.1], end: [-5.8, 17.4, 10.2], startRadius: 0.39, endRadius: 0.22, depth: 2, group: 3 },
-        { id: 'maple-secondary-north-tip', parentId: 'maple-primary-north', start: [-1.4, 14.4, 6.8], end: [1, 18, 11.1], startRadius: 0.36, endRadius: 0.21, depth: 2, group: 3 },
-        { id: 'maple-secondary-south-tip', parentId: 'maple-primary-short-south', start: [3.2, 12.7, -4], end: [7.1, 16.9, -9.5], startRadius: 0.36, endRadius: 0.2, depth: 2, group: 4 },
-        { id: 'maple-secondary-spire-east', parentId: 'maple-primary-spire', start: [3, 15.8, -0.3], end: [7.4, 20, 1.1], startRadius: 0.32, endRadius: 0.19, depth: 2, group: 5 },
-      ],
-      clusters: [
-        { id: 'maple-cluster-inner-west', parentId: 'maple-primary-long-west', center: [-2.8, 17.3, -0.5], radius: [7.6, 2.8, 6.5], group: 1 },
-        { id: 'maple-cluster-inner-east', parentId: 'maple-primary-east-high', center: [3.6, 18, 2.3], radius: [6.8, 2.6, 6], group: 2 },
-        { id: 'maple-cluster-west-extension', parentId: 'maple-secondary-west-extension', center: [-10.5, 16.9, -4.8], radius: [3.7, 2.8, 3.3], group: 1 },
-        { id: 'maple-cluster-west-north', parentId: 'maple-secondary-west-north', center: [-7.8, 17.1, 4.1], radius: [3.6, 2.7, 3.5], group: 1 },
-        { id: 'maple-cluster-east-high', parentId: 'maple-secondary-east-tip', center: [9.6, 18.1, 5], radius: [3.55, 2.75, 3.4], group: 2 },
-        { id: 'maple-cluster-east-lower', parentId: 'maple-secondary-east-gap', center: [9.2, 17.1, -2.5], radius: [3.5, 2.55, 3.2], group: 2 },
-        { id: 'maple-cluster-north-left', parentId: 'maple-secondary-north-left', center: [-5.1, 18, 9.1], radius: [3.45, 2.75, 3.4], group: 3 },
-        { id: 'maple-cluster-north-tip', parentId: 'maple-secondary-north-tip', center: [0.8, 18.6, 9.8], radius: [3.2, 2.6, 3.25], group: 3 },
-        { id: 'maple-cluster-south', parentId: 'maple-secondary-south-tip', center: [6.7, 17.2, -8.4], radius: [3.6, 2.65, 3.5], group: 4 },
-        { id: 'maple-cluster-spire', parentId: 'maple-secondary-spire-east', center: [6.3, 19.3, 0.8], radius: [3.1, 2.55, 3.05], group: 5 },
-      ],
-    },
-    ginkgo: {
-      archetype: 'upright-open-fan', height: 22.6, trunkTop: [0.2, 14.8, 0], trunkRadius: [1.38, 0.58],
-      primary: [
-        { id: 'ginkgo-primary-left', parentId: 'trunk', start: [0.05, 8, 0], end: [-6.8, 18.2, -1.5], startRadius: 0.64, endRadius: 0.3, depth: 1, group: 1 },
-        { id: 'ginkgo-primary-right', parentId: 'trunk', start: [0.1, 8.8, 0], end: [6.5, 18.7, 1.1], startRadius: 0.62, endRadius: 0.29, depth: 1, group: 2 },
-        { id: 'ginkgo-primary-back', parentId: 'trunk', start: [0.1, 9.7, 0], end: [-1.5, 19.5, 6.7], startRadius: 0.58, endRadius: 0.27, depth: 1, group: 3 },
-        { id: 'ginkgo-primary-front', parentId: 'trunk', start: [0.15, 10.5, 0], end: [2.2, 19.8, -6.4], startRadius: 0.54, endRadius: 0.26, depth: 1, group: 4 },
-        { id: 'ginkgo-primary-spire', parentId: 'trunk', start: [0.18, 11.2, 0], end: [0.8, 22, 0.6], startRadius: 0.5, endRadius: 0.24, depth: 1, group: 5 },
-      ],
-      secondary: [
-        { id: 'ginkgo-secondary-left-fan', parentId: 'ginkgo-primary-left', start: [-3.9, 13.9, -0.9], end: [-9.2, 21, -3.6], startRadius: 0.34, endRadius: 0.19, depth: 2, group: 1 },
-        { id: 'ginkgo-secondary-left-back', parentId: 'ginkgo-primary-left', start: [-4.2, 14.4, -0.9], end: [-7.6, 21.1, 3.8], startRadius: 0.32, endRadius: 0.18, depth: 2, group: 1 },
-        { id: 'ginkgo-secondary-right-fan', parentId: 'ginkgo-primary-right', start: [3.8, 14.6, 0.7], end: [9, 21.4, 4], startRadius: 0.33, endRadius: 0.19, depth: 2, group: 2 },
-        { id: 'ginkgo-secondary-right-front', parentId: 'ginkgo-primary-right', start: [4, 14.9, 0.7], end: [7.8, 21.2, -3.8], startRadius: 0.31, endRadius: 0.18, depth: 2, group: 2 },
-        { id: 'ginkgo-secondary-back-tip', parentId: 'ginkgo-primary-back', start: [-0.9, 15.5, 4.1], end: [-4.2, 22, 8.8], startRadius: 0.3, endRadius: 0.18, depth: 2, group: 3 },
-        { id: 'ginkgo-secondary-front-tip', parentId: 'ginkgo-primary-front', start: [1.4, 15.7, -4], end: [4.6, 22.1, -8.5], startRadius: 0.3, endRadius: 0.18, depth: 2, group: 4 },
-        { id: 'ginkgo-secondary-spire-left', parentId: 'ginkgo-primary-spire', start: [0.55, 17.5, 0.35], end: [-3.3, 22.4, 0.8], startRadius: 0.28, endRadius: 0.17, depth: 2, group: 5 },
-      ],
-      clusters: [
-        { id: 'ginkgo-cluster-inner-fan', parentId: 'ginkgo-primary-spire', center: [0, 21.4, 0], radius: [9, 5, 7.5], group: 5 },
-        { id: 'ginkgo-cluster-inner-left', parentId: 'ginkgo-primary-left', center: [-3.7, 20.5, -0.6], radius: [5.5, 4.4, 6], group: 1 },
-        { id: 'ginkgo-cluster-inner-right', parentId: 'ginkgo-primary-right', center: [3.8, 20.8, 0.8], radius: [5.4, 4.5, 5.9], group: 2 },
-        { id: 'ginkgo-cluster-left-outer', parentId: 'ginkgo-secondary-left-fan', center: [-8.6, 20.8, -3.3], radius: [3.2, 3.4, 3.3], group: 1 },
-        { id: 'ginkgo-cluster-left-back', parentId: 'ginkgo-secondary-left-back', center: [-7, 20.9, 3.5], radius: [3.1, 3.5, 3.2], group: 1 },
-        { id: 'ginkgo-cluster-right-outer', parentId: 'ginkgo-secondary-right-fan', center: [8.3, 21.1, 3.6], radius: [3.1, 3.5, 3.2], group: 2 },
-        { id: 'ginkgo-cluster-right-front', parentId: 'ginkgo-secondary-right-front', center: [7.2, 20.9, -3.5], radius: [3.05, 3.45, 3.1], group: 2 },
-        { id: 'ginkgo-cluster-back', parentId: 'ginkgo-secondary-back-tip', center: [-3.7, 21.5, 7.8], radius: [3.2, 3.35, 3.1], group: 3 },
-        { id: 'ginkgo-cluster-front', parentId: 'ginkgo-secondary-front-tip', center: [4.1, 21.6, -7.5], radius: [3.1, 3.3, 3.05], group: 4 },
-        { id: 'ginkgo-cluster-spire-left', parentId: 'ginkgo-secondary-spire-left', center: [-2.8, 22.2, 0.7], radius: [2.8, 3.2, 2.9], group: 5 },
-        { id: 'ginkgo-cluster-spire-right', parentId: 'ginkgo-primary-spire', center: [2.5, 22.5, 0.2], radius: [2.75, 3.05, 2.8], group: 5 },
-      ],
-    },
-    snow: {
-      archetype: 'tiered-snow-conifer', height: 23.8, trunkTop: [0, 23, 0], trunkRadius: [1.42, 0.42],
-      primary: [
-        { id: 'snow-primary-lower-east', parentId: 'trunk', start: [0, 6.4, 0], end: [11.2, 5.7, 1.2], startRadius: 0.62, endRadius: 0.28, depth: 1, group: 1 },
-        { id: 'snow-primary-lower-west', parentId: 'trunk', start: [0, 6.7, 0], end: [-11.5, 5.9, -1], startRadius: 0.62, endRadius: 0.28, depth: 1, group: 2 },
-        { id: 'snow-primary-lower-north', parentId: 'trunk', start: [0, 7, 0], end: [-1.2, 6.1, 11.1], startRadius: 0.6, endRadius: 0.27, depth: 1, group: 3 },
-        { id: 'snow-primary-lower-south', parentId: 'trunk', start: [0, 7.3, 0], end: [1, 6.3, -10.8], startRadius: 0.59, endRadius: 0.27, depth: 1, group: 4 },
-        { id: 'snow-primary-mid-east', parentId: 'trunk', start: [0, 11, 0], end: [8.8, 10.4, -0.8], startRadius: 0.52, endRadius: 0.25, depth: 1, group: 5 },
-        { id: 'snow-primary-mid-west', parentId: 'trunk', start: [0, 11.3, 0], end: [-8.5, 10.6, 1.2], startRadius: 0.51, endRadius: 0.24, depth: 1, group: 6 },
-        { id: 'snow-primary-mid-north', parentId: 'trunk', start: [0, 11.6, 0], end: [0.7, 10.8, 8.4], startRadius: 0.5, endRadius: 0.24, depth: 1, group: 7 },
-        { id: 'snow-primary-mid-south', parentId: 'trunk', start: [0, 11.9, 0], end: [-0.8, 11, -8.1], startRadius: 0.49, endRadius: 0.23, depth: 1, group: 8 },
-        { id: 'snow-primary-upper-east', parentId: 'trunk', start: [0, 15.7, 0], end: [5.8, 15.1, 0.7], startRadius: 0.42, endRadius: 0.21, depth: 1, group: 9 },
-        { id: 'snow-primary-upper-west', parentId: 'trunk', start: [0, 16, 0], end: [-5.5, 15.4, -0.6], startRadius: 0.41, endRadius: 0.2, depth: 1, group: 10 },
-        { id: 'snow-primary-upper-north', parentId: 'trunk', start: [0, 16.3, 0], end: [-0.4, 15.7, 5.4], startRadius: 0.4, endRadius: 0.2, depth: 1, group: 11 },
-        { id: 'snow-primary-upper-south', parentId: 'trunk', start: [0, 16.6, 0], end: [0.5, 16, -5.1], startRadius: 0.39, endRadius: 0.19, depth: 1, group: 12 },
-      ],
-      secondary: [
-        { id: 'snow-secondary-lower-east', parentId: 'snow-primary-lower-east', start: [6.2, 6, 0.7], end: [12.8, 4.9, 4], startRadius: 0.31, endRadius: 0.17, depth: 2, group: 1 },
-        { id: 'snow-secondary-lower-east-opposed', parentId: 'snow-primary-lower-east', start: [6.1, 6.05, 0.65], end: [12.5, 5, -4], startRadius: 0.3, endRadius: 0.17, depth: 2, group: 1 },
-        { id: 'snow-secondary-lower-west', parentId: 'snow-primary-lower-west', start: [-6.4, 6.25, -0.55], end: [-12.5, 5.1, -4.2], startRadius: 0.31, endRadius: 0.17, depth: 2, group: 2 },
-        { id: 'snow-secondary-lower-west-opposed', parentId: 'snow-primary-lower-west', start: [-6.3, 6.3, -0.5], end: [-12.3, 5.2, 4.1], startRadius: 0.3, endRadius: 0.17, depth: 2, group: 2 },
-        { id: 'snow-secondary-lower-north', parentId: 'snow-primary-lower-north', start: [-0.7, 6.5, 6.2], end: [3.8, 5.1, 12.4], startRadius: 0.3, endRadius: 0.17, depth: 2, group: 3 },
-        { id: 'snow-secondary-lower-north-opposed', parentId: 'snow-primary-lower-north', start: [-0.65, 6.55, 6.1], end: [-4, 5.2, 12.2], startRadius: 0.29, endRadius: 0.17, depth: 2, group: 3 },
-        { id: 'snow-secondary-lower-south', parentId: 'snow-primary-lower-south', start: [0.55, 6.75, -6], end: [-3.5, 5.3, -12], startRadius: 0.3, endRadius: 0.17, depth: 2, group: 4 },
-        { id: 'snow-secondary-lower-south-opposed', parentId: 'snow-primary-lower-south', start: [0.5, 6.8, -5.9], end: [3.8, 5.35, -12], startRadius: 0.29, endRadius: 0.17, depth: 2, group: 4 },
-        { id: 'snow-secondary-mid-east', parentId: 'snow-primary-mid-east', start: [5, 10.65, -0.45], end: [9.8, 9.6, 3], startRadius: 0.27, endRadius: 0.16, depth: 2, group: 5 },
-        { id: 'snow-secondary-mid-west', parentId: 'snow-primary-mid-west', start: [-4.8, 10.9, 0.7], end: [-9.6, 9.9, -2.8], startRadius: 0.27, endRadius: 0.16, depth: 2, group: 6 },
-        { id: 'snow-secondary-mid-north', parentId: 'snow-primary-mid-north', start: [0.4, 11.15, 4.8], end: [-3, 10.1, 9.3], startRadius: 0.26, endRadius: 0.15, depth: 2, group: 7 },
-        { id: 'snow-secondary-mid-south', parentId: 'snow-primary-mid-south', start: [-0.45, 11.4, -4.6], end: [3.1, 10.35, -9], startRadius: 0.26, endRadius: 0.15, depth: 2, group: 8 },
-        { id: 'snow-secondary-upper-east', parentId: 'snow-primary-upper-east', start: [3.3, 15.35, 0.4], end: [6.4, 14.6, -2], startRadius: 0.23, endRadius: 0.14, depth: 2, group: 9 },
-        { id: 'snow-secondary-upper-west', parentId: 'snow-primary-upper-west', start: [-3.1, 15.65, -0.35], end: [-6.2, 14.9, 2], startRadius: 0.23, endRadius: 0.14, depth: 2, group: 10 },
-        { id: 'snow-secondary-upper-north', parentId: 'snow-primary-upper-north', start: [-0.25, 15.95, 3], end: [1.9, 15.2, 5.9], startRadius: 0.22, endRadius: 0.14, depth: 2, group: 11 },
-        { id: 'snow-secondary-upper-south', parentId: 'snow-primary-upper-south', start: [0.3, 16.25, -2.9], end: [-1.8, 15.45, -5.7], startRadius: 0.22, endRadius: 0.14, depth: 2, group: 12 },
-      ],
-      clusters: [
-        { id: 'snow-load-lower-east-mid', parentId: 'snow-primary-lower-east', center: [6.4, 6.35, 0.8], radius: [4.1, 1.45, 2.7], group: 1, snow: true },
-        { id: 'snow-load-lower-east-tip', parentId: 'snow-secondary-lower-east', center: [11, 5.7, 2.7], radius: [2.8, 1.25, 2.4], group: 1, snow: true },
-        { id: 'snow-load-lower-east-opposed', parentId: 'snow-secondary-lower-east-opposed', center: [10.8, 5.8, -2.7], radius: [2.8, 1.25, 2.4], group: 1, snow: true },
-        { id: 'snow-load-lower-west-mid', parentId: 'snow-primary-lower-west', center: [-6.5, 6.55, -0.6], radius: [4.2, 1.5, 2.7], group: 2, snow: true },
-        { id: 'snow-load-lower-west-tip', parentId: 'snow-secondary-lower-west', center: [-10.8, 5.85, -2.8], radius: [2.8, 1.25, 2.4], group: 2, snow: true },
-        { id: 'snow-load-lower-west-opposed', parentId: 'snow-secondary-lower-west-opposed', center: [-10.6, 5.95, 2.8], radius: [2.8, 1.25, 2.4], group: 2, snow: true },
-        { id: 'snow-load-lower-north', parentId: 'snow-secondary-lower-north', center: [1.3, 6, 9.5], radius: [2.7, 1.35, 4], group: 3, snow: true },
-        { id: 'snow-load-lower-north-opposed', parentId: 'snow-secondary-lower-north-opposed', center: [-2.6, 6.05, 9.4], radius: [2.7, 1.35, 4], group: 3, snow: true },
-        { id: 'snow-load-lower-south', parentId: 'snow-secondary-lower-south', center: [-1.1, 6.2, -9.2], radius: [2.7, 1.35, 3.9], group: 4, snow: true },
-        { id: 'snow-load-lower-south-opposed', parentId: 'snow-secondary-lower-south-opposed', center: [2.5, 6.25, -9.2], radius: [2.7, 1.35, 3.9], group: 4, snow: true },
-        { id: 'snow-load-mid-east', parentId: 'snow-secondary-mid-east', center: [7.3, 10.6, 1], radius: [3.45, 1.4, 2.6], group: 5, snow: true },
-        { id: 'snow-load-mid-west', parentId: 'snow-secondary-mid-west', center: [-7.1, 10.85, -0.7], radius: [3.4, 1.4, 2.6], group: 6, snow: true },
-        { id: 'snow-load-mid-north', parentId: 'snow-secondary-mid-north', center: [-1.1, 10.95, 7], radius: [2.55, 1.4, 3.4], group: 7, snow: true },
-        { id: 'snow-load-mid-south', parentId: 'snow-secondary-mid-south', center: [1.1, 11.15, -6.8], radius: [2.55, 1.4, 3.35], group: 8, snow: true },
-        { id: 'snow-load-upper-east', parentId: 'snow-secondary-upper-east', center: [4.7, 15.45, -0.7], radius: [2.7, 1.35, 2.1], group: 9, snow: true },
-        { id: 'snow-load-upper-west', parentId: 'snow-secondary-upper-west', center: [-4.5, 15.7, 0.7], radius: [2.65, 1.35, 2.1], group: 10, snow: true },
-        { id: 'snow-load-upper-north', parentId: 'snow-secondary-upper-north', center: [0.7, 15.95, 4.4], radius: [2.05, 1.35, 2.65], group: 11, snow: true },
-        { id: 'snow-load-upper-south', parentId: 'snow-secondary-upper-south', center: [-0.7, 16.15, -4.2], radius: [2, 1.35, 2.6], group: 12, snow: true },
-        { id: 'snow-load-crown', parentId: 'trunk', center: [0, 19.2, 0], radius: [3.4, 3.1, 3.25], group: 13, snow: true },
-        { id: 'snow-load-spire', parentId: 'trunk', center: [0.15, 22, -0.1], radius: [1.85, 2.2, 1.8], group: 14, snow: true },
-      ],
-    },
-  };
-  const spec = species[id as keyof typeof species];
-  const treeHeight = spec.height;
-  const lowerTopAmount = 4.25 / spec.trunkTop[1];
-  const lowerTop: [number, number, number] = [
-    spec.trunkTop[0] * lowerTopAmount,
-    4.25,
-    spec.trunkTop[2] * lowerTopAmount,
-  ];
-  addTaperedSegment(context, {
-    id: 'trunk-base', parentId: null, start: [0, 0.45, 0], end: lowerTop,
-    startRadius: spec.trunkRadius[0], endRadius: spec.trunkRadius[0] * 0.86, depth: 0, group: 0,
-  }, treeHeight, definition.trunk, 'trunk', 'anchored', seededWind);
-  addTaperedSegment(context, {
-    id: 'trunk', parentId: 'trunk-base', start: lowerTop, end: spec.trunkTop,
-    startRadius: spec.trunkRadius[0] * 0.9, endRadius: spec.trunkRadius[1], depth: 0, group: 0,
-  }, treeHeight, definition.trunk, 'trunk', 'primary', seededWind);
-  spec.primary.forEach((segment) => addTaperedSegment(context, segment, treeHeight, definition.trunk, 'branch', 'primary', seededWind));
-  spec.secondary.forEach((segment) => addTaperedSegment(context, segment, treeHeight, definition.trunk, 'branch', 'secondary', seededWind));
-
-  const palette = [definition.mid, definition.bright, definition.highlight];
-  spec.clusters.forEach((cluster, clusterIndex) => {
-    const clusterRadius = new THREE.Vector3(...cluster.radius);
-    if (id === 'snow' && cluster.snow) {
-      clusterRadius.x *= SNOW_LOAD_HORIZONTAL_SCALE;
-      clusterRadius.z *= SNOW_LOAD_HORIZONTAL_SCALE;
-    }
-    fillEllipsoidSurface(
-      context,
-      new THREE.Vector3(...cluster.center),
-      clusterRadius,
-      (x, y, z) => {
-        if (cluster.snow) {
-          return positiveModulo(Math.round(x / MICRO_STEP) + Math.round(z / MICRO_STEP) + clusterIndex, 4) === 0
-            ? definition.highlight
-            : definition.bright;
-        }
-        return palette[positiveModulo(
-          Math.round(x / MICRO_STEP) * 3 + Math.round(z / MICRO_STEP) * 5 + Math.round(y / MICRO_STEP) + clusterIndex,
-          palette.length,
-        )];
-      },
-      'canopy',
-      'canopy',
-      cluster.id,
-      (x, y, z) => ({
-        amplitude: id === 'summer' ? 0.34 : id === 'ginkgo' ? 0.26 : 0.3,
-        phase: seededWind + cluster.group * 0.43 + Math.hypot(x, z) * 0.027,
-        rotationY: Math.sin(x * 1.31 + y * 0.47 + z * 0.83) * 0.11,
-        motionGroup: cluster.group,
-        treeHeight,
-        lineageId: cluster.id,
-        parentLineageId: cluster.parentId,
-        lineageDepth: 3,
-        restHeightRatio: THREE.MathUtils.clamp(y / treeHeight, 0, 1),
-        restRadial: Math.hypot(x, z),
-      }),
-    );
-  });
-  addTreeCrownSurface(context, id as 'sakura' | 'summer' | 'maple' | 'ginkgo' | 'snow', spec, seededWind);
-  const authoredScale = TREE_AUTHORING_SCALE[id as keyof typeof TREE_AUTHORING_SCALE];
-  if (authoredScale !== 1) {
-    // Build-time de-duplication is already complete. Mutate the retained states
-    // in place so a second, quantized Map key pass cannot silently discard
-    // nearby micro-voxels at particular authoring scales.
-    context.voxels.forEach((state) => {
-      state.x *= authoredScale;
-      state.z *= authoredScale;
-      state.baseY *= authoredScale;
-      state.scaleX *= authoredScale;
-      state.scaleY *= authoredScale;
-      state.scaleZ *= authoredScale;
-      state.cellEdge *= authoredScale;
-      state.amplitude *= authoredScale;
-      state.treeHeight *= authoredScale;
-      state.restRadial *= authoredScale;
+const treeHeights = { sakura: 25, summer: 23, maple: 23, ginkgo: 27, snow: 28 } as const;
+function buildTree(context: BuildContext, id: keyof typeof treeHeights): void {
+  const wind = context.random() * Math.PI * 2;
+  const sculpture = id === 'sakura' ? sculptSakura() : sculptSeasonal(id);
+  for (const cube of sculpture) {
+    const { x, y, z, color, type, edge, depth, group, part, parent } = cube;
+    const layer = type === 'canopy' ? 'canopy' : y < 4.3 ? 'anchored' : depth === 2 ? 'secondary' : 'primary';
+    addVoxel(context, x, y, z, color, type, layer, part, {
+      scaleX: edge, scaleY: edge, scaleZ: edge,
+      rotationY: cube.rotation, motionGroup: group,
+      phase: wind + group * 0.57 + Math.hypot(x, z) * 0.064,
+      amplitude: layer === 'anchored' ? 0 : layer === 'canopy' ? 0.31 : layer === 'secondary' ? 0.16 : 0.08,
+      treeHeight: treeHeights[id], lineageId: part, parentLineageId: parent, lineageDepth: depth,
     });
   }
-  const largestRadius = Math.max(...spec.clusters.flatMap((cluster) => [
-    Math.abs(cluster.center[0]) + cluster.radius[0] * (id === 'snow' && cluster.snow ? SNOW_LOAD_HORIZONTAL_SCALE : 1),
-    Math.abs(cluster.center[2]) + cluster.radius[2] * (id === 'snow' && cluster.snow ? SNOW_LOAD_HORIZONTAL_SCALE : 1),
-  ])) * authoredScale;
-  buildParticles(context, id, largestRadius);
+  buildParticles(context, id, 15);
 }
 
 function buildSunset(context: BuildContext): void {
@@ -1029,15 +583,7 @@ function buildSunset(context: BuildContext): void {
 }
 
 export function sampleOceanSurface(state: BodyState, time: number): number {
-  const x = state.x;
-  const z = state.z;
-  const local = state.variation;
-  const packet = 0.72 + 0.28 * Math.sin(x * 0.105 - z * 0.071 - time * 0.41 + state.phase * 0.17);
-  const swell = Math.sin(x * 0.34 + z * 0.085 - time * 0.82 + state.phase * 0.08) * 0.36 * local * packet;
-  const mediumRaw = Math.sin(x * 0.72 + z * 0.19 - time * 1.37 + state.phase * 0.31);
-  const crest = (Math.pow(Math.max(0, (mediumRaw + 1) * 0.5), 3.2) - 0.19) * 0.38 * (0.75 + local * 0.25);
-  const ripple = Math.sin(x * 1.61 - z * 0.57 - time * 2.23 + state.phase) * 0.085 * (0.7 + local * 0.3);
-  return 0.92 + swell + crest + ripple;
+  return oceanHeight(state, time);
 }
 
 function buildOcean(context: BuildContext): void {
@@ -1256,7 +802,10 @@ function buildParticles(context: BuildContext, id: StudioThemeId, radius: number
     sakura: 'petal', summer: 'warm-mote', maple: 'maple-leaf', ginkgo: 'ginkgo-fan', snow: 'snowflake',
     sunset: 'sun-mote', ocean: 'foam', wanderer: 'mint-mote', kitty: 'gold-mote',
   };
-  const count = id === 'sunset' ? 44 : id === 'ocean' ? 72 : id === 'wanderer' ? 64 : id === 'kitty' ? 36 : 84;
+  const petalSources = id in treeHeights
+    ? [...context.voxels.values()].filter(body => body.semantic === 'canopy' && body.restRadial > 5)
+    : [];
+  const count = id === 'sakura' ? 64 : id === 'sunset' ? 44 : id === 'ocean' ? 72 : id === 'wanderer' ? 64 : id === 'kitty' ? 36 : 84;
   for (let index = 0; index < count; index += 1) {
     const spread = id === 'ocean' ? HERO_REFERENCE_GRID_SIZE * 0.44 : radius * 1.35;
     const origin = new THREE.Vector3(
@@ -1264,8 +813,12 @@ function buildParticles(context: BuildContext, id: StudioThemeId, radius: number
       1 + context.random() * (id === 'ocean' ? 2.8 : id === 'wanderer' ? 8 : id === 'kitty' ? 6 : 8.8),
       (context.random() - 0.5) * (id === 'ocean' ? 8 : spread * 1.15),
     );
+    if (petalSources.length) {
+      const source = petalSources[Math.floor(context.random() * petalSources.length)];
+      origin.set(source.x, source.baseY, source.z);
+    }
     const particleKind = kind[id];
-    const baseScale = particleKind === 'snowflake' ? 0.5 : particleKind === 'warm-mote' || particleKind === 'mint-mote' || particleKind === 'gold-mote' ? 0.32 : 0.55;
+    const baseScale = particleKind === 'petal' ? 0.34 : particleKind === 'snowflake' ? 0.5 : particleKind === 'warm-mote' || particleKind === 'mint-mote' || particleKind === 'gold-mote' ? 0.32 : 0.55;
     const ambientLifetime = particleKind === 'snowflake'
       ? 8.2 + context.random() * 2.8
       : particleKind === 'ginkgo-fan' || particleKind === 'maple-leaf'
@@ -1273,7 +826,7 @@ function buildParticles(context: BuildContext, id: StudioThemeId, radius: number
         : 5.8 + context.random() * 2.2;
     const phase = context.random() * Math.PI * 2;
     const scale = baseScale * (0.65 + context.random() * 0.75);
-    const scaleY = particleKind === 'maple-leaf' || particleKind === 'ginkgo-fan' ? 0.38 : 1;
+    const scaleY = particleKind === 'petal' ? 0.34 : particleKind === 'maple-leaf' || particleKind === 'ginkgo-fan' ? 0.38 : 1;
     const sampledSpeed = 0.7 + context.random() * 0.8;
     const boardSurfaceY = 0.02 / (id === 'kitty' ? r5KittyScaleForGrid(context.qr.size) : heroScaleForGrid(context.qr.size));
     const contactY = boardSurfaceY + scale * scaleY * 0.5 + 0.002;
@@ -1309,8 +862,16 @@ function buildParticles(context: BuildContext, id: StudioThemeId, radius: number
   }
 }
 
-function finalize(context: BuildContext): HeroBuild {
+function finalize(context: BuildContext, skin: boolean): HeroBuild {
   const bodies = [...context.voxels.values()];
+  const id = context.theme.id;
+  if (skin && (id === 'kitty' || id === 'wanderer')) sculptCharacter(id, bodies, context.qr.size);
+  if (id === 'ocean' || id === 'sunset') refineLandscape(id, bodies, context.qr.size);
+  // Landscape materials read the matrix on the actual surfaces. No
+  // expanding caps are needed on these seven studio meshes.
+  if (skin && id !== 'kitty' && id !== 'wanderer') {
+    return { bodies, darkCaps: [], lightCaps: [], particles: context.particles };
+  }
   const responsiveScale = heroScaleForGrid(context.qr.size);
   const topByColumn = new Map<string, { index: number; top: number }>();
   bodies.forEach((state, index) => {
@@ -1367,14 +928,20 @@ function finalize(context: BuildContext): HeroBuild {
   return { bodies, darkCaps, lightCaps, particles: context.particles };
 }
 
-export function buildV8Hero(qr: CanonicalQr, themeId: StudioThemeId, random: () => number): HeroBuild {
+// Keep the authored parts as the rig. The renderer dresses it before
+// deriving scan caps so scan, export and mask capture use the actual model.
+export function buildStudioHero(qr: CanonicalQr, themeId: StudioThemeId, random: () => number): HeroBuild {
+  return buildV8Hero(qr, themeId, random, true);
+}
+
+export function buildV8Hero(qr: CanonicalQr, themeId: StudioThemeId, random: () => number, skin = false): HeroBuild {
   const context: BuildContext = { qr, theme: THEMES[themeId], random, voxels: new Map(), particles: [] };
   if (themeId === 'sunset') buildSunset(context);
   else if (themeId === 'ocean') buildOcean(context);
   else if (themeId === 'wanderer') buildWanderer(context);
   else if (themeId === 'kitty') buildKitty(context);
-  else buildTree(context, themeId as ThemeId);
-  return finalize(context);
+  else buildTree(context, themeId);
+  return finalize(context, skin);
 }
 
 function pulse(time: number, period: number, width: number, offset = 0): number {
@@ -1391,6 +958,7 @@ export function evaluateBody(
   motionScale: number,
   kittyNaturalPose?: KittyNaturalPose,
 ): EvaluatedBody {
+  if (state.joint) return articulateCharacter(state, state.joint, time, motionScale, SCAN_MOTION_DAMPING, kittyNaturalPose);
   let x = state.x;
   let y = state.baseY;
   let z = state.z;
@@ -1405,7 +973,7 @@ export function evaluateBody(
   if (state.motionLayer === 'water') {
     scaleY = sampleOceanSurface(state, time);
     y = 0.24 + scaleY * 0.5;
-    colorMix = Math.max(0, Math.sin(state.x * 0.72 + state.z * 0.19 - time * 1.37 + state.phase * 0.31)) ** 3 * 0.72;
+    colorMix = oceanFoam(state, time, scaleY);
   } else if (state.motionLayer === 'sun') {
     const breathe = Math.sin(time * 0.72 + state.phase * 0.08);
     y += breathe * state.amplitude * motionScale;
@@ -1533,7 +1101,10 @@ export function evaluateBody(
       * state.treeHeight * 0.0018 * rootedWeight;
     const spatialContinuity = Math.sin(time * 0.37 + state.restRadial * 0.085 + state.phase * 0.06)
       * state.treeHeight * 0.0012 * rootedWeight;
-    const bend = (commonBend + lineageLag + spatialContinuity) * motionScale;
+    const blossom = state.motionLayer === 'canopy' && themeId !== 'snow';
+    const ripple = blossom ? Math.sin(time * 1.65 - state.x * 0.32 + state.z * 0.22 + state.phase * 0.1)
+      * (0.038 + 0.085 * pulse(time, 9.4, 3.8, -state.x * 0.08)) : 0;
+    const bend = (commonBend + lineageLag + spatialContinuity + ripple) * motionScale;
     x += bend;
     z += (commonBend * 0.31 - lineageLag * 0.44 + spatialContinuity * 0.28) * motionScale;
     rotationZ += bend / Math.max(state.treeHeight, 0.001) * 0.16;
@@ -1584,7 +1155,15 @@ export function evaluateParticle(state: ParticleState, time: number, motionScale
     const fallingTime = Math.min(localTime, state.fallDuration);
     x += Math.sin(fallingTime * swayRate + state.phase) * swayWidth + state.drift * progress * 0.82;
     z += Math.cos(fallingTime * 0.44 + state.phase) * (state.kind === 'ginkgo-fan' ? 0.7 : 0.34);
-    if (leafLike) {
+    if (state.kind === 'petal') {
+      // Finite falling time also keeps the petal still once it reaches the board.
+      const t = fallingTime;
+      const wave = Math.sin(t * 1.6 + state.phase);
+      x += (1.45 + state.drift) * progress + 0.38 * wave;
+      z += Math.sin(t * 1.23 + state.phase) * 0.54;
+      rotationX = (t * 2.25 + wave) * (1 - progress ** 6);
+      rotationZ = (t * 1.36 + state.phase) * (1 - progress ** 6);
+    } else if (leafLike) {
       rotationX = fallingTime * 1.7 + state.phase;
       rotationZ = fallingTime * 1.15 + state.phase * 0.5;
     }
@@ -1923,3 +1502,4 @@ export function collectV8Metrics(themeId: StudioThemeId, bodies: BodyState[], pa
     scanMotion: { dampingRatio: SCAN_MOTION_DAMPING, phaseContinues: true, geometryReplacement: false, colorReplacement: false },
   };
 }
+

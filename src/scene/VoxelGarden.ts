@@ -1,10 +1,12 @@
+import { SurfaceProjection, gardenRelief, isLandscape } from './surfaceProjection';
+import { oceanGeometry } from './landscapeArt';
 import * as THREE from 'three';
 import { ArcballControls } from 'three/examples/jsm/controls/ArcballControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { CanonicalQr } from '../core/qr';
 import { hashSeed, seededRandom } from '../core/prng';
 import {
-  buildV8Hero,
+  buildStudioHero,
   collectTreeStructureEvidence,
   collectV8Metrics,
   evaluateBody,
@@ -38,14 +40,10 @@ import {
   type KittyNaturalPose,
 } from './r6KittyNaturalMotion';
 import { R3_KITTY_FOOT_CONTACT_Y } from './r4CharacterContract';
-import { R5_KITTY_LINEAR_SCALE_FROM_R4, r5KittyScaleForGrid } from './r5CharacterContract';
+import { r5KittyScaleForGrid } from './r5CharacterContract';
 
 const TERRAIN_CAPACITY = 36_000;
-const MODULE_CAPACITY = 18_000;
-const HERO_BODY_CAPACITY = 60_000;
-const HERO_CAP_CAPACITY = 60_000;
-const OCEAN_HERO_BODY_CAPACITY = 110_000;
-const OCEAN_HERO_CAP_CAPACITY = 110_000;
+const MODULE_CAPACITY = 177 * 177;
 const PARTICLE_CAPACITY = 120;
 const FRUSTUM_HEIGHT = 36;
 const QUIET_ZONE = 4;
@@ -72,8 +70,14 @@ export function topDownExportZoom(gridSize: number): number {
   return FRUSTUM_HEIGHT / Math.max(1, Math.round(gridSize) + TOP_DOWN_EXPORT_MARGIN_MODULES);
 }
 
+export function topDownExportSide(gridSize: number): number {
+  // Preserve the original framing for ordinary content. Large symbols need
+  // more pixels to keep module boundaries sharp in the downloaded PNG.
+  return Math.max(TOP_DOWN_EXPORT_SIDE, 7 * (Math.round(gridSize) + TOP_DOWN_EXPORT_MARGIN_MODULES));
+}
+
 export function topDownExportProjectedModulePixels(gridSize: number): number {
-  return TOP_DOWN_EXPORT_SIDE / Math.max(1, Math.round(gridSize) + TOP_DOWN_EXPORT_MARGIN_MODULES);
+  return topDownExportSide(gridSize) / Math.max(1, Math.round(gridSize) + TOP_DOWN_EXPORT_MARGIN_MODULES);
 }
 type HeroSemantic = V8BodyState['semantic'];
 
@@ -98,6 +102,7 @@ interface BodyState {
   variation?: number;
   part?: string;
   treeHeight?: number;
+  studioColor?: THREE.Color;
 }
 
 interface CapState {
@@ -130,13 +135,12 @@ interface ParticleState {
 }
 
 interface HeroRuntime {
+  paletteMix?: number;
   group: THREE.Group;
   body: THREE.InstancedMesh;
   darkCaps: THREE.InstancedMesh;
   lightCaps: THREE.InstancedMesh;
   particles: THREE.InstancedMesh;
-  bodyCapacity: number;
-  capCapacity: number;
   bodies: BodyState[];
   darkCapStates: CapState[];
   lightCapStates: CapState[];
@@ -450,12 +454,52 @@ function smoother(value: number): number {
   return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
+// The little cutouts rotate in 3D with the existing falling-particle motion.
+function autumnLeaf(maple: boolean): THREE.BufferGeometry {
+  const points = maple
+    ? [[0, 0.64], [0.13, 0.24], [0.32, 0.39], [0.26, 0.09], [0.57, 0.22],
+      [0.47, 0], [0.55, -0.08], [0.21, -0.23], [0.28, -0.36], [0.04, -0.32]]
+    : [[0, 0.24], [0.075, 0.43], [0.23, 0.43], [0.34, 0.34], [0.39, 0.36],
+      [0.5, 0.24], [0.55, 0.11], [0.32, 0], [0.05, -0.32]];
+  const outline = points.concat([[0.046, -0.61], [-0.021, -0.61]],
+    points.slice(1).reverse().map(([x, y]) => [-x, y]));
+  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  const leaf = new THREE.ExtrudeGeometry(shape, { depth: 0.09, bevelEnabled: false });
+  leaf.translate(0, 0, -0.045);
+  const pos = leaf.getAttribute('position');
+  const shades = new Float32Array(pos.count * 3);
+  const base = new THREE.Color(maple ? '#bb341d' : '#d58b29');
+  const tip = new THREE.Color(maple ? '#ffa142' : '#ffeb92');
+  for (let i = 0; i < pos.count; i++) {
+    const light = THREE.MathUtils.clamp(pos.getY(i) + 0.55 + 0.19 * pos.getX(i), 0, 1);
+    base.clone().lerp(tip, light).toArray(shades, i * 3);
+  }
+  leaf.rotateX(-Math.PI / 2);
+  leaf.setAttribute('color', new THREE.BufferAttribute(shades, 3));
+  return leaf;
+}
+
+function previewPixelRatio(): number {
+  return THREE.MathUtils.clamp(window.devicePixelRatio, 1.5, 2);
+}
+
 function makeTopQuaternion(): THREE.Quaternion {
   return new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0, 'XYZ'));
 }
 
 function positiveModulo(value: number, divisor: number): number {
   return ((value % divisor) + divisor) % divisor;
+}
+
+// Ocean uses nine tiles per module, up to 281,961 tiles for a version 40 QR.
+// Only allocate the extra buffers on demand, immediately before a full rewrite.
+function ensureInstanceCapacity(mesh: THREE.InstancedMesh, count: number): void {
+  if (count <= mesh.instanceMatrix.count) return;
+  const capacity = Math.ceil(count / 8192) * 8192;
+  mesh.dispose();
+  mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 16), 16)
+    .setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = null;
 }
 
 export class VoxelGarden {
@@ -468,13 +512,14 @@ export class VoxelGarden {
   private readonly clock = new THREE.Clock();
   private readonly dummy = new THREE.Object3D();
   private readonly waveColor = new THREE.Color();
+  private readonly studioColor = new THREE.Color();
   private readonly waveHighlight = new THREE.Color(THEMES.ocean.highlight);
   private readonly resizeObserver: ResizeObserver;
   private readonly roundedGeometry = new RoundedBoxGeometry(1, 1, 1, 1, 0.14);
   private readonly capGeometry = new THREE.BoxGeometry(1.01, CAP_HEIGHT, 1.01);
   private readonly particleGeometry = new RoundedBoxGeometry(0.34, 0.34, 0.34, 1, 0.075);
   private readonly areaMaskMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
-  private readonly areaMaskMesh = new THREE.InstancedMesh(this.roundedGeometry, this.areaMaskMaterial, OCEAN_HERO_BODY_CAPACITY);
+  private readonly areaMaskMesh = new THREE.InstancedMesh(this.roundedGeometry, this.areaMaskMaterial, 0);
   private readonly areaQrMaskMaterial = new THREE.MeshBasicMaterial({
     color: '#ffffff', toneMapped: false, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
   });
@@ -545,22 +590,34 @@ export class VoxelGarden {
     qrMask: THREE.WebGLRenderTarget;
     reductions: THREE.WebGLRenderTarget[];
   }>();
+  private readonly projection = new SurfaceProjection();
   private readonly terrainMaterial = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
   private readonly qrBodyMaterial = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.01 });
   private readonly qrCapMaterial = new THREE.MeshBasicMaterial({ color: '#a52b6d', toneMapped: false });
+  private readonly litCapMaterial = new THREE.MeshLambertMaterial({ toneMapped: false });
   private readonly terrainMesh = new THREE.InstancedMesh(this.roundedGeometry, this.terrainMaterial, TERRAIN_CAPACITY);
   private readonly qrBodyMesh = new THREE.InstancedMesh(this.roundedGeometry, this.qrBodyMaterial, MODULE_CAPACITY);
-  private readonly qrCapMesh = new THREE.InstancedMesh(this.capGeometry, this.qrCapMaterial, MODULE_CAPACITY);
+  private readonly qrCapMesh = new THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshBasicMaterial | THREE.MeshLambertMaterial>(
+    this.capGeometry.clone(), this.qrCapMaterial, MODULE_CAPACITY,
+  );
   private readonly runtimes = new Map<StudioThemeId, HeroRuntime>();
   private readonly platformMaterial = new THREE.MeshStandardMaterial({ color: '#fbf4df', roughness: 0.96, metalness: 0 });
   private readonly platform = new THREE.Mesh(new RoundedBoxGeometry(1, 1, 1, 1, 0.1), this.platformMaterial);
+  private readonly edgeLight = new THREE.Mesh(this.platform.geometry.clone(), new THREE.MeshBasicMaterial({
+    toneMapped: false, vertexColors: true,
+  }));
+  private readonly moduleTop = new THREE.Color();
+  private readonly accent = new THREE.Color();
+  private readonly scanColor = new THREE.Color();
+  private lastStudioMix = -1;
+  private sunsetBreathe = 0;
   private readonly shadowTexture: THREE.CanvasTexture;
   private readonly shadow: THREE.Mesh;
   private readonly hemisphere = new THREE.HemisphereLight('#fffbea', '#86a69a', 2.65);
   private readonly keyLight = new THREE.DirectionalLight('#fff8e5', 3.4);
   private readonly fillLight = new THREE.DirectionalLight('#ffd0e2', 1.75);
   private readonly topQuaternion = makeTopQuaternion();
-  private readonly scanPosition = new THREE.Vector3(0, 110, 0);
+  private readonly scanPosition = new THREE.Vector3(0, 250, 0);
   private readonly scanTarget = new THREE.Vector3(0, 0, 0);
   private readonly frameTimes: number[] = [];
   private readonly pointerResponses: number[] = [];
@@ -588,6 +645,12 @@ export class VoxelGarden {
   private progress = 0;
   private targetProgress = 0;
   private requestedMode: 'scene' | 'scan' = 'scene';
+  private paused = false;
+  private needsFrame = true;
+  private closeUp = false;
+  private closeUpCamera!: CameraState;
+  private cameraTravel = 1;
+  private cameraTravelSeconds = 0.6;
   private savedCamera: CameraState;
   private defaultCamera: CameraState;
   private scanZoom = 1;
@@ -609,10 +672,17 @@ export class VoxelGarden {
       'production-crypto',
     );
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio * 0.8, 1.2));
+    this.renderer.setPixelRatio(previewPixelRatio());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.radius = 2.5;
+    this.keyLight.shadow.bias = -0.0003;
+    this.qrBodyMesh.castShadow = true;
     this.areaMaskMesh.count = 0;
     this.areaMaskMesh.frustumCulled = false;
     this.areaMaskMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -647,6 +717,8 @@ export class VoxelGarden {
     this.defaultCamera = this.readCameraState();
     this.savedCamera = this.readCameraState();
 
+    this.projection.apply(this.terrainMaterial, 'ground');
+    this.projection.apply(this.platformMaterial, 'ground');
     this.terrainMesh.count = 0;
     this.qrBodyMesh.count = 0;
     this.qrCapMesh.count = 0;
@@ -658,26 +730,28 @@ export class VoxelGarden {
     for (const id of STUDIO_THEME_IDS) {
       const definition = THEMES[id];
       const group = new THREE.Group();
-      const bodyCapacity = id === 'ocean' ? OCEAN_HERO_BODY_CAPACITY : HERO_BODY_CAPACITY;
-      const capCapacity = id === 'ocean' ? OCEAN_HERO_CAP_CAPACITY : HERO_CAP_CAPACITY;
       const body = new THREE.InstancedMesh(
-        this.roundedGeometry,
-        new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.015 }),
-        bodyCapacity,
+        id === 'ocean' ? oceanGeometry(this.roundedGeometry) : id === 'sunset' ? this.roundedGeometry.clone() : this.roundedGeometry,
+        new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.015, vertexColors: id === 'ocean' }),
+        0,
       );
+      if (isLandscape(id)) this.projection.apply(body.material, id === 'sunset' ? 'dome' : 'landscape');
+      body.castShadow = id !== 'ocean';
       const darkCaps = new THREE.InstancedMesh(
         this.capGeometry,
         new THREE.MeshBasicMaterial({ color: definition.scanDark, toneMapped: false }),
-        capCapacity,
+        0,
       );
       const lightCaps = new THREE.InstancedMesh(
         this.capGeometry,
         new THREE.MeshBasicMaterial({ color: definition.ground, toneMapped: false }),
-        capCapacity,
+        0,
       );
+      const leaf = id === 'maple' || id === 'ginkgo';
       const particles = new THREE.InstancedMesh(
-        this.particleGeometry,
-        new THREE.MeshBasicMaterial({ color: definition.highlight, transparent: true, opacity: id === 'snow' ? 0.88 : 0.72, toneMapped: false }),
+        id === 'sakura' ? new RoundedBoxGeometry(0.9, 0.65, 1, 1, 0.19) :
+          leaf ? autumnLeaf(id === 'maple') : this.particleGeometry,
+        new THREE.MeshBasicMaterial({ color: leaf ? '#ffffff' : definition.highlight, vertexColors: leaf, transparent: true, opacity: leaf || id === 'snow' || id === 'sakura' ? 0.88 : 0.72, toneMapped: false }),
         PARTICLE_CAPACITY,
       );
       for (const mesh of [body, darkCaps, lightCaps, particles]) {
@@ -688,7 +762,6 @@ export class VoxelGarden {
       group.visible = id === themeId;
       const runtime: HeroRuntime = {
         group, body, darkCaps, lightCaps, particles,
-        bodyCapacity, capCapacity,
         bodies: [], darkCapStates: [], lightCapStates: [], particleStates: [], configuredPayload: '',
         scaleStart: 1, scaleCurrent: 1, scaleTarget: 1,
         scaleStartedAt: 0, scaleSettledAt: 0,
@@ -700,6 +773,16 @@ export class VoxelGarden {
 
     this.platform.position.y = -0.31;
     this.platform.scale.set(1, 0.36, 1);
+    this.edgeLight.position.y = -0.19;
+    this.edgeLight.scale.set(1.003, 0.24, 1.003);
+    const edgePositions = this.edgeLight.geometry.getAttribute('position');
+    const edgeColors = new THREE.BufferAttribute(new Float32Array(edgePositions.count * 3), 3);
+    for (let i = 0; i < edgePositions.count; i += 1) {
+      const gain = 0.56 + edgePositions.getY(i);
+      edgeColors.setXYZ(i, gain, gain, gain);
+    }
+    this.edgeLight.geometry.setAttribute('color', edgeColors);
+    this.platform.add(this.edgeLight);
     this.shadowTexture = this.createShadowTexture();
     this.shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
@@ -714,6 +797,7 @@ export class VoxelGarden {
     this.fillLight.position.set(22, 16, -24);
 
     this.onPointerDown = () => {
+      if (!this.controls.enabled) return;
       if (this.requestedMode === 'scene') {
         this.manualCameraAdjusted = true;
         this.inspectionAngleDegrees = null;
@@ -722,7 +806,7 @@ export class VoxelGarden {
       canvas.classList.add('is-dragging');
     };
     this.onPointerMove = (event) => {
-      if (event.buttons <= 0) return;
+      if (!this.controls.enabled || event.buttons <= 0) return;
       if (this.requestedMode === 'scene') {
         this.manualCameraAdjusted = true;
         this.inspectionAngleDegrees = null;
@@ -731,6 +815,7 @@ export class VoxelGarden {
       this.interactionUntil = performance.now() + 900;
     };
     this.onWheel = () => {
+      if (!this.controls.enabled) return;
       if (this.requestedMode === 'scene') {
         this.manualCameraAdjusted = true;
         this.inspectionAngleDegrees = null;
@@ -740,6 +825,7 @@ export class VoxelGarden {
     this.onControlStart = () => { this.interactionUntil = performance.now() + 900; };
     this.onControlEnd = () => { canvas.classList.remove('is-dragging'); };
     this.onControlChange = () => {
+      this.needsFrame = true;
       this.interactionUntil = performance.now() + 650;
       if (this.pointerMoveAt >= 0) {
         this.pointerResponses.push(performance.now() - this.pointerMoveAt);
@@ -790,13 +876,13 @@ export class VoxelGarden {
       const runtime = this.runtimes.get(id);
       if (runtime) runtime.group.visible = id === this.theme.id;
     }
-    this.configureBase();
     this.configureHero(this.theme.id);
     this.syncKittyRenderVisibility();
     this.refreshDefaultCamera(!this.manualCameraAdjusted && this.requestedMode === 'scene' && this.progress <= 0.001);
   }
 
-  private configureBase(): void {
+  private configureBase(owners?: Uint32Array): void {
+    this.lastStudioMix = -1;
     const half = (this.qr.size - 1) * 0.5;
     const side = this.qr.size + QUIET_ZONE * 2;
     const terrainCount = side * side;
@@ -804,6 +890,9 @@ export class VoxelGarden {
     let terrainIndex = 0;
     let moduleIndex = 0;
     const ground = new THREE.Color(this.theme.ground);
+    const terrain = new THREE.Color();
+    const border = new THREE.Color(0x222235).lerp(new THREE.Color(this.theme.scanDark), .07);
+    const id = this.theme.id;
     const mid = new THREE.Color(this.theme.mid);
     const bright = new THREE.Color(this.theme.bright);
 
@@ -812,16 +901,29 @@ export class VoxelGarden {
         const inside = row >= 0 && row < this.qr.size && column >= 0 && column < this.qr.size;
         const x = column - half;
         const z = row - half;
-        this.dummy.position.set(x, -0.05, z);
-        this.dummy.scale.set(0.93, 0.14, 0.93);
+        const bit = inside && this.qr.matrix[row][column];
+        const finder = inside && (row < 7 && (column < 7 || column >= this.qr.size-7)
+          || column < 7 && row >= this.qr.size-7);
+        const raised = bit && (finder || !owners?.[row * this.qr.size + column]);
+        const landscaped = inside && isLandscape(id);
+        const height = landscaped && id !== 'ocean'
+          ? gardenRelief(id, x*33/this.qr.size, z*33/this.qr.size, raised, finder, terrain)
+          : .14;
+        const width = landscaped ? .983 : .93;
+        this.dummy.position.set(x, -.12 + height * .5, z);
+        this.dummy.scale.set(width, height, width);
         this.dummy.rotation.set(0, 0, 0);
         this.dummy.updateMatrix();
         this.terrainMesh.setMatrixAt(terrainIndex, this.dummy.matrix);
-        const terrainColor = ground;
+        const terrainColor = landscaped && id !== 'ocean' ? terrain : owners ? border : ground;
         this.terrainMesh.setColorAt(terrainIndex, terrainColor);
         terrainIndex += 1;
 
-        if (!inside || !this.qr.matrix[row][column]) continue;
+        if (!bit) continue;
+        if (owners) {
+          moduleIndex++;
+          continue;
+        }
         if (moduleIndex >= MODULE_CAPACITY) throw new Error('QR_MODULE_CAPACITY_EXCEEDED');
         this.dummy.position.set(x, 0.245, z);
         this.dummy.scale.set(0.88, 0.44, 0.88);
@@ -837,8 +939,8 @@ export class VoxelGarden {
     }
 
     this.terrainMesh.count = terrainIndex;
-    this.qrBodyMesh.count = moduleIndex;
-    this.qrCapMesh.count = moduleIndex;
+    this.qrBodyMesh.count = owners ? 0 : moduleIndex;
+    this.qrCapMesh.count = owners ? 0 : moduleIndex;
     this.moduleCount = moduleIndex;
     for (const mesh of [this.terrainMesh, this.qrBodyMesh, this.qrCapMesh]) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -846,12 +948,24 @@ export class VoxelGarden {
     }
 
     const platformSide = side + 2.4;
+    const shadowCamera = this.keyLight.shadow.camera;
+    const span = platformSide * 0.77;
+    shadowCamera.left = shadowCamera.bottom = -span;
+    shadowCamera.right = span;
+    shadowCamera.top = span * 1.35;
+    shadowCamera.far = platformSide * 3;
+    shadowCamera.updateProjectionMatrix();
+    this.keyLight.shadow.normalBias = platformSide * 0.0015;
+    this.accent.copy(bright);
+    this.moduleTop.copy(bright).lerp(new THREE.Color(this.theme.highlight), 0.11);
+    this.scanColor.set(this.theme.scanDark);
     this.platform.scale.set(platformSide, 0.36, platformSide);
     this.shadow.scale.set(platformSide * 1.42, platformSide * 1.25, 1);
     this.scanZoom = this.computeScanZoom();
   }
 
   private configureHero(themeId: StudioThemeId): void {
+    this.needsFrame = true;
     const runtime = this.runtimes.get(themeId);
     if (!runtime) return;
     runtime.bodies.length = 0;
@@ -872,16 +986,31 @@ export class VoxelGarden {
       ? `${themeId}:${this.qr.payload}:hero:v1.1.0`
       : `${themeId}:hero:v8.2`;
     const random = seededRandom(hashSeed(seed));
-    const hero = buildV8Hero(this.qr, themeId, random);
+    const hero = buildStudioHero(this.qr, themeId, random);
+    const owners = this.projection.configure(this.qr, themeId, hero.bodies);
+    this.configureBase(owners);
+    if (themeId === 'sunset') {
+      const horizon = new THREE.InstancedBufferAttribute(new Float32Array(hero.bodies.length * 3), 3);
+      const color = new THREE.Color();
+      hero.bodies.forEach((b,i) => {
+        color.copy(b.color).convertLinearToSRGB();
+        horizon.setXYZ(i,color.r,color.g,color.b);
+      });
+      runtime.body.geometry.setAttribute('horizon', horizon);
+    }
     for (const body of hero.bodies) runtime.bodies.push(body);
+    if (themeId === 'kitty' || themeId === 'wanderer') {
+      this.lastStudioMix = -1;
+    }
     for (const cap of hero.darkCaps) runtime.darkCapStates.push(cap);
     void this.buildTree;
     void this.buildSunset;
     void this.buildOcean;
     for (const cap of hero.lightCaps) runtime.lightCapStates.push(cap);
     for (const particle of hero.particles) runtime.particleStates.push(particle);
-    if (runtime.bodies.length > runtime.bodyCapacity) throw new Error('HERO_BODY_CAPACITY_EXCEEDED');
-    if (runtime.darkCapStates.length > runtime.capCapacity || runtime.lightCapStates.length > runtime.capCapacity) throw new Error('HERO_CAP_CAPACITY_EXCEEDED');
+    ensureInstanceCapacity(runtime.body, runtime.bodies.length);
+    ensureInstanceCapacity(runtime.darkCaps, runtime.darkCapStates.length);
+    ensureInstanceCapacity(runtime.lightCaps, runtime.lightCapStates.length);
     runtime.body.count = runtime.bodies.length;
     runtime.darkCaps.count = runtime.darkCapStates.length;
     runtime.lightCaps.count = runtime.lightCapStates.length;
@@ -1164,9 +1293,12 @@ export class VoxelGarden {
     const particleTime = this.theme.id === 'kitty' ? heroTime : timeOverride ?? this.elapsed;
     const evidenceModeActive = this.structureEvidenceMode !== 'normal';
     const grayscaleEvidence = this.structureEvidenceMode === 'grayscale' || this.structureEvidenceMode === 'leafless';
-    runtime.darkCaps.visible = !evidenceModeActive;
-    runtime.lightCaps.visible = !evidenceModeActive;
-    const motionScale = THREE.MathUtils.lerp(1, SCAN_MOTION_DAMPING, smoother(this.progress));
+    const scanAmount = smoother(this.progress);
+    runtime.darkCaps.visible = runtime.lightCaps.visible = !isLandscape(this.theme.id) && !evidenceModeActive && scanAmount > 0;
+    const paletteMix = evidenceModeActive ? 1 : isLandscape(this.theme.id) ? 0 : scanAmount;
+    const updatePalette = forceColors || runtime.paletteMix !== paletteMix;
+    runtime.paletteMix = paletteMix;
+    const motionScale = THREE.MathUtils.lerp(1, SCAN_MOTION_DAMPING, scanAmount);
     const kittyPose = this.theme.id === 'kitty' ? this.kittyPoseAt(timeOverride) : undefined;
     runtime.bodies.forEach((state, index) => {
       const evaluated = evaluateBody(state as V8BodyState, this.theme.id, heroTime, motionScale, kittyPose);
@@ -1181,6 +1313,10 @@ export class VoxelGarden {
       } else if (state.wave) {
         this.waveColor.copy(state.color).lerp(this.waveHighlight, evaluated.colorMix);
         runtime.body.setColorAt(index, this.waveColor);
+        colorsChanged = true;
+      } else if (state.studioColor && updatePalette) {
+        this.studioColor.lerpColors(state.studioColor, state.color, paletteMix);
+        runtime.body.setColorAt(index, paletteMix === 1 ? state.color : this.studioColor);
         colorsChanged = true;
       } else if (forceColors) {
         runtime.body.setColorAt(index, state.color);
@@ -1200,24 +1336,21 @@ export class VoxelGarden {
     if (colorsChanged && runtime.body.instanceColor) runtime.body.instanceColor.needsUpdate = true;
 
     const updateCaps = (mesh: THREE.InstancedMesh, states: CapState[]) => {
-      const scanAmount = smoother(this.progress);
       states.forEach((state, index) => {
         if (state.sourceBodyIndex !== undefined) {
           const source = runtime.bodies[state.sourceBodyIndex];
           const evaluated = evaluateBody(source as V8BodyState, this.theme.id, heroTime, motionScale, kittyPose);
           const exploreX = evaluated.x + (state.offsetX ?? 0);
           const exploreZ = evaluated.z + (state.offsetZ ?? 0);
-          const scanOnlyCharacterCap = this.theme.id === 'wanderer' && source.semantic.startsWith('wanderer-');
-          const capReveal = scanOnlyCharacterCap ? scanAmount : 1;
           this.dummy.position.set(
             THREE.MathUtils.lerp(exploreX, state.scanX ?? exploreX, scanAmount),
             evaluated.y + evaluated.scaleY * 0.5 + CAP_HEIGHT * 0.5,
             THREE.MathUtils.lerp(exploreZ, state.scanZ ?? exploreZ, scanAmount),
           );
           this.dummy.scale.set(
-            THREE.MathUtils.lerp(state.scaleX ?? 1, state.scanScaleX ?? state.scaleX ?? 1, scanAmount) * capReveal,
+            THREE.MathUtils.lerp(state.scaleX ?? 1, state.scanScaleX ?? state.scaleX ?? 1, scanAmount) * scanAmount,
             1,
-            THREE.MathUtils.lerp(state.scaleZ ?? 1, state.scanScaleZ ?? state.scaleZ ?? 1, scanAmount) * capReveal,
+            THREE.MathUtils.lerp(state.scaleZ ?? 1, state.scanScaleZ ?? state.scaleZ ?? 1, scanAmount) * scanAmount,
           );
         } else {
           const phase = state.phase ?? 0;
@@ -1231,8 +1364,10 @@ export class VoxelGarden {
       });
       mesh.instanceMatrix.needsUpdate = true;
     };
-    updateCaps(runtime.darkCaps, runtime.darkCapStates);
-    updateCaps(runtime.lightCaps, runtime.lightCapStates);
+    if (runtime.darkCaps.visible) {
+      updateCaps(runtime.darkCaps, runtime.darkCapStates);
+      updateCaps(runtime.lightCaps, runtime.lightCapStates);
+    }
 
     runtime.particleStates.forEach((state, index) => {
       const evaluated = evaluateParticle(state as V8ParticleState, particleTime, motionScale);
@@ -1253,40 +1388,36 @@ export class VoxelGarden {
     const quietHalf = (this.qr.size + QUIET_ZONE * 2) * 0.5;
     const min = new THREE.Vector3(-quietHalf, -0.55, -quietHalf);
     const max = new THREE.Vector3(quietHalf, 0.65, quietHalf);
-    if (runtime) {
-      if (this.theme.id === 'ocean') {
-        max.y = Math.max(max.y, runtime.scaleCurrent * 1.65);
-      } else {
-        const motionScale = THREE.MathUtils.lerp(1, SCAN_MOTION_DAMPING, smoother(this.progress));
-        const kittyPose = this.theme.id === 'kitty' ? this.kittyPoseAt() : undefined;
-        for (const state of runtime.bodies) {
-        const evaluated = evaluateBody(state as V8BodyState, this.theme.id, this.heroAnimationTime(), motionScale, kittyPose);
-        const scale = runtime.scaleCurrent;
-        min.x = Math.min(min.x, (evaluated.x - evaluated.scaleX * 0.5) * scale);
-        min.y = Math.min(min.y, (evaluated.y - evaluated.scaleY * 0.5) * scale);
-        min.z = Math.min(min.z, (evaluated.z - evaluated.scaleZ * 0.5) * scale);
-        max.x = Math.max(max.x, (evaluated.x + evaluated.scaleX * 0.5) * scale);
-        max.y = Math.max(max.y, (evaluated.y + evaluated.scaleY * 0.5) * scale);
-        max.z = Math.max(max.z, (evaluated.z + evaluated.scaleZ * 0.5) * scale);
-      }
-      }
-    }
+    // Project each cube separately. A single world-aligned box enclosing
+    // both the board and the canopy invents high corners that do not exist.
     this.camera.updateMatrixWorld();
-    const xs: number[] = [];
-    const ys: number[] = [];
-    for (const x of [min.x, max.x]) {
-      for (const y of [min.y, max.y]) {
-        for (const z of [min.z, max.z]) {
-          const projected = new THREE.Vector3(x, y, z).project(this.camera);
-          xs.push(projected.x);
-          ys.push(projected.y);
+    const projection = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    const world = new THREE.Matrix4();
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const projectCube = () => {
+      const m = world.premultiply(projection).elements;
+      const x = (Math.abs(m[0]) + Math.abs(m[4]) + Math.abs(m[8])) / 2;
+      const y = (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])) / 2;
+      minX = Math.min(minX, m[12] - x);
+      maxX = Math.max(maxX, m[12] + x);
+      minY = Math.min(minY, m[13] - y);
+      maxY = Math.max(maxY, m[13] + y);
+    };
+    world.makeScale(quietHalf * 2, 1.2, quietHalf * 2).setPosition(0, 0.05, 0);
+    projectCube();
+    if (runtime) {
+      runtime.body.updateWorldMatrix(true, false);
+      for (let i = 0; i < runtime.body.count; i++) {
+        runtime.body.getMatrixAt(i, world);
+        const m = world.premultiply(runtime.body.matrixWorld).elements;
+        for (let axis = 0; axis < 3; axis++) {
+          const radius = (Math.abs(m[axis]) + Math.abs(m[axis + 4]) + Math.abs(m[axis + 8])) / 2;
+          min.setComponent(axis, Math.min(min.getComponent(axis), m[axis + 12] - radius));
+          max.setComponent(axis, Math.max(max.getComponent(axis), m[axis + 12] + radius));
         }
+        projectCube();
       }
     }
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
     const width = Math.max(1, this.renderer.domElement.clientWidth);
     const height = Math.max(1, this.renderer.domElement.clientHeight);
     const margins: [number, number, number, number] = [
@@ -1410,8 +1541,8 @@ export class VoxelGarden {
         row: state.row,
         delta: fixed(deltas[index]),
       })),
-      minVerticalDelta: fixed(Math.min(...deltas)),
-      maxVerticalDelta: fixed(Math.max(...deltas)),
+      minVerticalDelta: fixed(deltas.reduce((a, b) => Math.min(a, b), Infinity)),
+      maxVerticalDelta: fixed(deltas.reduce((a, b) => Math.max(a, b), -Infinity)),
     };
   }
 
@@ -1508,12 +1639,13 @@ export class VoxelGarden {
       }
     }
     this.qr = qr;
-    this.configureBase();
     this.configureHero(this.theme.id);
     if (this.theme.id === 'kitty' && this.requestedMode === 'scan') this.captureKittyScanSnapshot();
     this.syncKittyRenderVisibility();
     this.refreshDefaultCamera(!this.manualCameraAdjusted && this.requestedMode === 'scene' && this.progress <= 0.001);
-    if (this.requestedMode === 'scan') this.applyCameraTransition();
+    if (this.progress === 1) this.applyScanCamera();
+    // Publish the new pixels before the editor unlocks the preview.
+    this.render();
   }
 
   setTheme(themeId: StudioThemeId): void {
@@ -1525,12 +1657,33 @@ export class VoxelGarden {
     this.syncKittyRenderVisibility();
   }
 
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
+  setCloseUp(active: boolean): void {
+    if (this.closeUp === active) return;
+    this.closeUp = active;
+    if (this.requestedMode === 'scene') this.startCameraTravel(0.65);
+  }
+
+  private startCameraTravel(seconds: number): void {
+    if (this.controls.enabled) this.savedCamera = this.readCameraState();
+    this.controls.enabled = false;
+    this.cameraTravel = 0;
+    this.cameraTravelSeconds = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : seconds;
+  }
+
+  private scanDuration() {
+    return isLandscape(this.theme.id) ? 1.85 : TRANSITION_SECONDS;
+  }
+
   setScanMode(scan: boolean): void {
+    if (scan === (this.requestedMode === 'scan')) return;
     if (scan) this.captureKittyScanSnapshot();
     this.requestedMode = scan ? 'scan' : 'scene';
     this.targetProgress = scan ? 1 : 0;
-    if (scan && this.progress <= 0.001) this.savedCamera = this.readCameraState();
-    this.controls.enabled = false;
+    this.startCameraTravel(this.scanDuration() * Math.abs(this.progress - this.targetProgress));
     this.syncKittyRenderVisibility();
     this.resize();
     const runtime = this.runtimes.get(this.theme.id);
@@ -1573,6 +1726,8 @@ export class VoxelGarden {
     this.progress = 0;
     this.targetProgress = 0;
     this.requestedMode = 'scene';
+    this.closeUp = false;
+    this.cameraTravel = 1;
     this.controls.enabled = true;
     this.camera.position.copy(positions[view]);
     if (view === 'top') {
@@ -1605,6 +1760,8 @@ export class VoxelGarden {
     this.progress = 0;
     this.targetProgress = 0;
     this.requestedMode = 'scene';
+    this.closeUp = false;
+    this.cameraTravel = 1;
     this.controls.enabled = true;
     this.manualCameraAdjusted = true;
     this.inspectionAngleDegrees = normalized;
@@ -1628,6 +1785,7 @@ export class VoxelGarden {
 
   setStructureEvidenceMode(mode: 'normal' | 'color-structure' | 'grayscale' | 'leafless'): void {
     this.structureEvidenceMode = mode;
+    this.lastStudioMix = -1;
     const evidenceModeActive = mode !== 'normal';
     const grayscaleEvidence = mode === 'grayscale' || mode === 'leafless';
     this.terrainMesh.visible = !evidenceModeActive;
@@ -1647,9 +1805,14 @@ export class VoxelGarden {
   }
 
   resetView(): void {
+    this.needsFrame = true;
     this.manualCameraAdjusted = false;
+    this.closeUp = false;
     this.inspectionAngleDegrees = null;
     this.refreshDefaultCamera(false);
+    if (this.requestedMode === 'scan' || this.progress > 0) return;
+    this.cameraTravel = 1;
+    this.controls.enabled = true;
     this.writeCameraState(this.defaultCamera);
     this.controls.saveState();
     this.savedCamera = this.readCameraState();
@@ -2141,6 +2304,7 @@ export class VoxelGarden {
     const anchor = kittyPose
       ? new THREE.Vector3(kittyPose.x, R3_KITTY_FOOT_CONTACT_Y, kittyPose.z).applyMatrix4(runtime.body.matrixWorld)
       : null;
+    ensureInstanceCapacity(this.areaMaskMesh, runtime.bodies.length);
     let semanticVoxelCount = 0;
     runtime.bodies.forEach((state, index) => {
       if (!isHeroAreaSemantic(this.theme.id, state.semantic)) return;
@@ -2648,6 +2812,12 @@ export class VoxelGarden {
 
   captureTopDown(): string {
     const current = this.readCameraState();
+    const kitty = this.runtimes.get('kitty')?.group;
+    const kittyVisible = kitty?.visible ?? false;
+    const runtime = this.runtimes.get(this.theme.id);
+    const sceneProgress = this.progress;
+    const alignCaps = runtime && this.theme.id !== 'kitty'
+      && (sceneProgress !== 1 || runtime.scaleCurrent !== runtime.scaleTarget);
     const source = this.renderer.domElement;
     const currentPixelRatio = this.renderer.getPixelRatio();
     const cssWidth = Math.max(1, source.clientWidth || Math.round(source.width / currentPixelRatio));
@@ -2659,8 +2829,21 @@ export class VoxelGarden {
       bottom: this.camera.bottom,
     };
     try {
+      // Use the scan visibility rule without touching Kitty's clock or pose.
+      if (kitty) kitty.visible = false;
+      this.progress = 1;
+      if (alignCaps) {
+        runtime.group.scale.setScalar(runtime.scaleTarget);
+        this.updateHeroRuntime(runtime);
+        // A shadow pass can leave the previous pose in the GPU instance
+        // buffer until the next render. Flush it before reading the QR
+        // so the waving arm and turned head cannot cover aligned caps.
+        if (this.theme.id !== 'kitty') this.render();
+      }
       this.renderer.setPixelRatio(1);
-      this.renderer.setSize(TOP_DOWN_EXPORT_RENDER_SIDE, TOP_DOWN_EXPORT_RENDER_SIDE, false);
+      const side = topDownExportSide(this.qr.size);
+      const renderSide = side * TOP_DOWN_EXPORT_SUPERSAMPLE;
+      this.renderer.setSize(renderSide, renderSide, false);
       this.camera.left = -FRUSTUM_HEIGHT * 0.5;
       this.camera.right = FRUSTUM_HEIGHT * 0.5;
       this.camera.top = FRUSTUM_HEIGHT * 0.5;
@@ -2672,8 +2855,8 @@ export class VoxelGarden {
       this.camera.updateProjectionMatrix();
       this.render();
       const composite = document.createElement('canvas');
-      composite.width = TOP_DOWN_EXPORT_SIDE;
-      composite.height = TOP_DOWN_EXPORT_SIDE;
+      composite.width = side;
+      composite.height = side;
       const context = composite.getContext('2d');
       if (!context) throw new Error('TOP_DOWN_EXPORT_CONTEXT_MISSING');
       context.imageSmoothingEnabled = true;
@@ -2682,12 +2865,18 @@ export class VoxelGarden {
       context.fillRect(0, 0, composite.width, composite.height);
       // The scene stays native, colored, animated, and unmodified. This fixed
       // sub-pixel low-pass only suppresses WebGL edge-sampling noise while the
-      // 2x production render is reduced to the stable 1001px export surface.
+      // 2x production render is reduced to the final export surface.
       context.filter = `blur(${TOP_DOWN_EXPORT_POSTFILTER_PX}px)`;
-      context.drawImage(source, 0, 0, TOP_DOWN_EXPORT_SIDE, TOP_DOWN_EXPORT_SIDE);
+      context.drawImage(source, 0, 0, side, side);
       context.filter = 'none';
       return composite.toDataURL('image/png');
     } finally {
+      if (kitty) kitty.visible = kittyVisible;
+      this.progress = sceneProgress;
+      if (alignCaps) {
+        runtime.group.scale.setScalar(runtime.scaleCurrent);
+        this.updateHeroRuntime(runtime);
+      }
       this.renderer.setPixelRatio(currentPixelRatio);
       this.renderer.setSize(cssWidth, cssHeight, false);
       this.camera.left = currentFrustum.left;
@@ -2715,87 +2904,75 @@ export class VoxelGarden {
     this.controls.target.copy(state.target);
     this.camera.zoom = state.zoom;
     this.camera.updateProjectionMatrix();
-    this.controls.update();
+    if (this.controls.enabled) this.controls.update();
   }
 
-  private createDefaultCameraState(): CameraState {
+  // Fit the actual projected boxes once per theme, grid or viewport change.
+  // Fitting a single enclosing 3D box wastes space above the board corners.
+  private createFittedCamera(close: boolean): CameraState {
+    const id = this.theme.id;
+    const aspect = (this.camera.right - this.camera.left) / FRUSTUM_HEIGHT;
+    const yaw = close
+      ? id === 'kitty' ? 0.66 : id === 'wanderer' ? -0.38 : id === 'sunset' ? -0.32 : id === 'ocean' ? 0.35 : 0.52
+      : Math.atan2(42, 66);
+    const pitch = close
+      ? id === 'kitty' ? 0.115 : id === 'wanderer' ? 0.10 : id === 'sunset' ? 0.08 : id === 'ocean' ? 0.30 : 0.16
+      : Math.atan2(35.4, Math.hypot(42, 66));
+    const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, 0, 'YXZ'));
+    const horizontal = new THREE.Vector3(1, 0, 0).applyQuaternion(quaternion);
+    const vertical = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
+    const direction = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion);
     const scale = this.responsiveHeroScale();
-    const runtime = this.runtimes.get(this.theme.id);
-    const quietHalf = (this.qr.size + QUIET_ZONE * 2) * 0.5;
-    const min = new THREE.Vector3(-quietHalf, -0.55, -quietHalf);
-    const max = new THREE.Vector3(quietHalf, 0.65, quietHalf);
-    const motionPadding = (this.theme.id === 'wanderer' ? 1.15 : this.theme.id === 'ocean' ? 0.75 : 0.65) * scale;
-    if (runtime) {
-      for (const state of runtime.bodies) {
-        // Kitty's Explore camera is an immutable R4 acceptance baseline.
-        // Reconstruct only the R4 fitting bounds here; product geometry and
-        // object-ID masks remain the true R5 size.
-        const baselineMultiplier = this.theme.id === 'kitty' ? 1 / R5_KITTY_LINEAR_SCALE_FROM_R4 : 1;
-        const baselineX = state.x * baselineMultiplier;
-        const baselineY = this.theme.id === 'kitty'
-          ? R3_KITTY_FOOT_CONTACT_Y + (state.baseY - R3_KITTY_FOOT_CONTACT_Y) * baselineMultiplier
-          : state.baseY;
-        const baselineZ = state.z * baselineMultiplier;
-        const halfX = state.scaleX * baselineMultiplier * scale * 0.5 + motionPadding;
-        const halfY = state.scaleY * baselineMultiplier * scale * 0.5 + motionPadding;
-        const halfZ = state.scaleZ * baselineMultiplier * scale * 0.5 + motionPadding;
-        min.x = Math.min(min.x, baselineX * scale - halfX);
-        min.y = Math.min(min.y, baselineY * scale - halfY);
-        min.z = Math.min(min.z, baselineZ * scale - halfZ);
-        max.x = Math.max(max.x, baselineX * scale + halfX);
-        max.y = Math.max(max.y, baselineY * scale + halfY);
-        max.z = Math.max(max.z, baselineZ * scale + halfZ);
+    const platformSide = this.platform.scale.x;
+    let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+    const include = (x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const cx = x * horizontal.x + z * horizontal.z;
+      const cy = x * vertical.x + y * vertical.y + z * vertical.z;
+      const radiusX = (w * Math.abs(horizontal.x) + d * Math.abs(horizontal.z)) / 2;
+      const radiusY = (w * Math.abs(vertical.x) + h * vertical.y + d * Math.abs(vertical.z)) / 2;
+      left = Math.min(left, cx - radiusX);
+      right = Math.max(right, cx + radiusX);
+      bottom = Math.min(bottom, cy - radiusY);
+      top = Math.max(top, cy + radiusY);
+    };
+    if (!close) include(0, 0, 0, platformSide, 1.1, platformSide);
+    if (id === 'ocean') {
+      include(0, scale * 2.3, 0, this.qr.size, 4.6 * scale, this.qr.size);
+    } else {
+      for (const body of this.runtimes.get(id)?.bodies ?? []) {
+        include(body.x * scale, body.baseY * scale, body.z * scale,
+          body.scaleX * scale, body.scaleY * scale, body.scaleZ * scale);
       }
     }
-    const target = min.clone().add(max).multiplyScalar(0.5);
-    const direction = new THREE.Vector3(0, 220, 34).normalize();
-    const boundsSize = max.clone().sub(min);
-    const distance = Math.min(300, Math.max(78 * scale, boundsSize.length() * 1.35));
-    const position = target.clone().addScaledVector(direction, distance);
+    const width = right - left;
+    const height = top - bottom;
+    const kittyPortrait = close && id === 'kitty';
+    const widthFraction = close ? (kittyPortrait ? 0.63 : 0.79) : (aspect < 0.9 ? 0.94 : 0.88);
+    const heightFraction = close ? (kittyPortrait ? 0.56 : 0.628) : 0.68;
+    const zoom = FRUSTUM_HEIGHT * Math.min(widthFraction * aspect / width, heightFraction / height);
     const up = new THREE.Vector3(0, 1, 0);
-    const quaternion = new THREE.Quaternion().setFromRotationMatrix(
-      new THREE.Matrix4().lookAt(position, target, up),
-    );
-    const fitCamera = new THREE.OrthographicCamera(
-      this.camera.left, this.camera.right, this.camera.top, this.camera.bottom,
-      this.camera.near, this.camera.far,
-    );
-    fitCamera.position.copy(position);
-    fitCamera.quaternion.copy(quaternion);
-    fitCamera.up.copy(up);
-    fitCamera.zoom = 1;
-    fitCamera.updateProjectionMatrix();
-    fitCamera.updateMatrixWorld(true);
-    let projectedHalfWidth = 0;
-    let projectedHalfHeight = 0;
-    for (const x of [min.x, max.x]) {
-      for (const y of [min.y, max.y]) {
-        for (const z of [min.z, max.z]) {
-          const projected = new THREE.Vector3(x, y, z).project(fitCamera);
-          projectedHalfWidth = Math.max(projectedHalfWidth, Math.abs(projected.x));
-          projectedHalfHeight = Math.max(projectedHalfHeight, Math.abs(projected.y));
-        }
-      }
+    const target = new THREE.Vector3();
+    if (close) {
+      target.addScaledVector(horizontal, (left + right) / 2);
+      target.addScaledVector(vertical, (bottom + top) / 2 + (kittyPortrait ? 0.01 * FRUSTUM_HEIGHT / zoom : 0));
+    } else {
+      // Leave a little air above tree crowns on narrow screens.
+      const spare = Math.max(0, heightFraction * FRUSTUM_HEIGHT / zoom - height);
+      const lift = id === 'kitty' || id === 'ocean' ? 0 : Math.min(spare / 2, 1.2 * scale);
+      target.y = ((bottom + top) / 2 + lift) / vertical.y;
     }
-    const zoom = THREE.MathUtils.clamp(Math.min(
-      0.82 / Math.max(0.0001, projectedHalfWidth),
-      0.78 / Math.max(0.0001, projectedHalfHeight),
-    ), this.controls.minZoom, this.controls.maxZoom);
+    const distance = Math.max(86, platformSide);
+    const position = target.clone().addScaledVector(direction, distance);
     return { position, quaternion, up, target, zoom };
   }
 
   private refreshDefaultCamera(applyToScene: boolean): void {
-    this.defaultCamera = this.createDefaultCameraState();
-    if (applyToScene) {
+    this.defaultCamera = this.createFittedCamera(false);
+    this.closeUpCamera = this.createFittedCamera(true);
+    if (!this.manualCameraAdjusted) this.savedCamera = this.defaultCamera;
+    if (applyToScene && this.controls.enabled) {
       this.writeCameraState(this.defaultCamera);
       this.controls.saveState();
-      this.savedCamera = this.readCameraState();
-    } else if (!this.manualCameraAdjusted) {
-      const state = this.defaultCamera;
-      this.savedCamera = {
-        position: state.position.clone(), quaternion: state.quaternion.clone(), up: state.up.clone(),
-        target: state.target.clone(), zoom: state.zoom,
-      };
     }
   }
 
@@ -2811,29 +2988,77 @@ export class VoxelGarden {
     const parent = this.renderer.domElement.parentElement;
     const aspect = parent ? Math.max(0.2, parent.clientWidth / Math.max(1, parent.clientHeight)) : 1;
     const compact = parent ? Math.min(parent.clientWidth, parent.clientHeight) < COMPACT_SCAN_MAX_EDGE : false;
-    const marginModules = compact ? QUIET_ZONE * 2 : SCAN_MARGIN_MODULES;
-    return FRUSTUM_HEIGHT * Math.min(1, aspect) / (this.qr.size + marginModules);
+    const marginModules = compact ? QUIET_ZONE * 2 + 4 : SCAN_MARGIN_MODULES;
+    const usable = Math.min(parent?.clientWidth ?? 1, parent?.clientHeight ?? 1);
+    const pitch = usable / (this.qr.size + marginModules);
+    // Keep edges aligned to CSS pixels when the viewport is large enough.
+    const snapped = pitch >= 6 ? Math.floor(pitch) : pitch;
+    return FRUSTUM_HEIGHT * Math.min(1, aspect) * snapped / usable;
   }
 
   private applyScanCamera(): void {
     this.camera.position.copy(this.scanPosition);
     this.camera.quaternion.copy(this.topQuaternion);
+    this.camera.up.set(0, 0, -1);
     this.controls.target.copy(this.scanTarget);
     this.camera.zoom = this.scanZoom;
     this.camera.updateProjectionMatrix();
   }
 
-  private applyCameraTransition(): void {
-    const amount = smoother(this.progress);
-    this.camera.position.lerpVectors(this.savedCamera.position, this.scanPosition, amount);
-    this.camera.quaternion.slerpQuaternions(this.savedCamera.quaternion, this.topQuaternion, amount);
-    this.camera.up.lerpVectors(this.savedCamera.up, new THREE.Vector3(0, 1, 0), amount).normalize();
-    this.controls.target.lerpVectors(this.savedCamera.target, this.scanTarget, amount);
-    this.camera.zoom = THREE.MathUtils.lerp(this.savedCamera.zoom, this.scanZoom, amount);
+  private trackedCamera(): CameraState {
+    if (!this.closeUp) return this.savedCamera;
+    const frame = this.closeUpCamera;
+    if (this.theme.id !== 'kitty') return frame;
+    // Attach the camera rig to the walking direction, not to the animated
+    // ears and tail. Its local framing stays fixed throughout the gait.
+    const pose = this.kittyPoseAt();
+    // Let a little of the turn show before the camera follows. Use the
+    // filtered turn speed so pausing and restoring the pose is exact.
+    const followYaw = pose.heading - 0.20 * (pose.gesture?.turn ?? 0);
+    const rotation = new THREE.Quaternion().setFromAxisAngle(frame.up, followYaw);
+    const scale = this.runtimes.get('kitty')!.scaleCurrent;
+    const offset = new THREE.Vector3(pose.x * scale, 0, pose.z * scale);
+    const target = frame.target.clone().multiplyScalar(scale / this.responsiveHeroScale())
+      .applyQuaternion(rotation).add(offset);
+    const position = frame.position.clone().sub(frame.target).applyQuaternion(rotation).add(target);
+    const quaternion = rotation.multiply(frame.quaternion);
+    return { position, quaternion, up: frame.up, target, zoom: frame.zoom };
+  }
+
+  private advanceCamera(delta: number): void {
+    if (this.controls.enabled) return;
+    const before = smoother(this.cameraTravel);
+    this.cameraTravel = this.cameraTravelSeconds === 0 ? 1 : Math.min(1, this.cameraTravel + delta / this.cameraTravelSeconds);
+    const scan = this.requestedMode === 'scan';
+    if (this.cameraTravel === 1 && scan) {
+      this.applyScanCamera();
+      return;
+    }
+    const end = scan ? {
+      position: this.scanPosition, quaternion: this.topQuaternion, target: this.scanTarget,
+      up: new THREE.Vector3(0, 0, -1), zoom: this.scanZoom,
+    } : this.trackedCamera();
+    if (this.cameraTravel === 1 || before >= 1) {
+      this.controls.enabled = !scan && !this.closeUp;
+      this.writeCameraState(end);
+      return;
+    }
+    // Interpolate the pivot and orbit radius, so even a 180° heading
+    // change keeps the subject in view. Reversals start at the live pose.
+    const step = (smoother(this.cameraTravel) - before) / (1 - before);
+    const radius = THREE.MathUtils.lerp(
+      this.camera.position.distanceTo(this.controls.target), end.position.distanceTo(end.target), step,
+    );
+    this.controls.target.lerp(end.target, step);
+    this.camera.quaternion.slerp(end.quaternion, step);
+    this.camera.position.set(0, 0, radius).applyQuaternion(this.camera.quaternion).add(this.controls.target);
+    this.camera.up.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    this.camera.zoom *= (end.zoom / this.camera.zoom) ** step;
     this.camera.updateProjectionMatrix();
   }
 
   private resize(): void {
+    this.needsFrame = true;
     const parent = this.renderer.domElement.parentElement;
     if (!parent) return;
     const width = Math.max(1, parent.clientWidth);
@@ -2842,7 +3067,10 @@ export class VoxelGarden {
     const scanMode = this.requestedMode === 'scan';
     const compactScan = scanMode && Math.min(width, height) < COMPACT_SCAN_MAX_EDGE;
     this.renderer.domElement.style.filter = scanMode ? `blur(${COMPACT_SCAN_POSTFILTER_PX}px)` : 'none';
-    const pixelRatio = compactScan
+    // Cap supersampling on very large monitors to avoid an oversized
+    // multisampled framebuffer. Scan and PNG outputs have their own sizing.
+    const studioRatio = Math.min(previewPixelRatio(), Math.sqrt(4_500_000 / (width * height)));
+    const pixelRatio = !scanMode ? studioRatio : compactScan
       ? Math.min(Math.max(window.devicePixelRatio, COMPACT_SCAN_PIXEL_RATIO), 1.6)
       : Math.min(window.devicePixelRatio * 0.8, 1.2);
     if (Math.abs(this.renderer.getPixelRatio() - pixelRatio) > 0.001) this.renderer.setPixelRatio(pixelRatio);
@@ -2852,8 +3080,8 @@ export class VoxelGarden {
     this.camera.top = FRUSTUM_HEIGHT * 0.5;
     this.camera.bottom = -FRUSTUM_HEIGHT * 0.5;
     this.scanZoom = this.computeScanZoom();
-    if (this.progress > 0.999) this.applyScanCamera();
-    else if (!this.manualCameraAdjusted && this.requestedMode === 'scene') this.refreshDefaultCamera(true);
+    this.refreshDefaultCamera(!this.manualCameraAdjusted && !scanMode);
+    if (this.progress > 0.999 && scanMode) this.applyScanCamera();
     else this.camera.updateProjectionMatrix();
   }
 
@@ -2920,51 +3148,115 @@ export class VoxelGarden {
       this.frameTimes.push(measuredFrame);
       if (this.frameTimes.length > 900) this.frameTimes.shift();
     }
-    const delta = Math.min(0.05, this.clock.getDelta());
-    if (this.diagnosticAnimationTime === null) {
+    const cameraDelta = this.clock.getDelta();
+    const delta = Math.min(0.05, cameraDelta);
+    if (this.diagnosticAnimationTime !== null) {
+      this.elapsed = this.diagnosticAnimationTime;
+    } else if (!this.paused) {
       this.elapsed += delta;
       if (this.requestedMode === 'scene' && this.kittyScanSnapshot === null) {
         advanceKittyNaturalMotion(this.kittyNaturalMotion, delta);
       }
-    } else {
-      this.elapsed = this.diagnosticAnimationTime;
     }
     this.animationFrame += 1;
 
+    const previousProgress = this.progress;
     if (Math.abs(this.progress - this.targetProgress) > 0.0005) {
       const direction = Math.sign(this.targetProgress - this.progress);
-      const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.36 : TRANSITION_SECONDS;
-      this.progress = THREE.MathUtils.clamp(this.progress + direction * delta / duration, 0, 1);
-      this.applyCameraTransition();
+      this.progress = this.cameraTravelSeconds === 0 ? this.targetProgress :
+        THREE.MathUtils.clamp(this.progress + direction * cameraDelta / this.scanDuration(), 0, 1);
     } else {
       this.progress = this.targetProgress;
-      if (this.progress >= 0.999) this.applyScanCamera();
-      if (this.progress <= 0.001 && this.requestedMode === 'scene' && !this.controls.enabled) {
-        this.writeCameraState(this.savedCamera);
-        this.controls.enabled = true;
-      }
     }
     this.restoreKittyScanSnapshotIfReady();
     this.syncKittyRenderVisibility();
 
     if (this.controls.enabled) this.controls.update();
     const runtime = this.runtimes.get(this.theme.id);
+    const moving = previousProgress !== this.progress || this.cameraTravel < 1;
+    const update = !this.paused || this.needsFrame || moving || runtime?.scaleCurrent !== runtime?.scaleTarget;
+    if (!update) return;
+    this.needsFrame = false;
     if (runtime && !(this.theme.id === 'kitty' && this.kittyScanSnapshot !== null)) {
       this.updateHeroScale(runtime);
       this.updateHeroRuntime(runtime);
     }
-    if (this.theme.id === 'sunset') {
-      const breathe = Math.sin(this.elapsed * 0.72) * 0.085;
-      this.keyLight.intensity = 3.4 + breathe;
-      this.fillLight.intensity = 1.75 + breathe * 0.55;
-    } else {
-      this.keyLight.intensity = 3.4;
-      this.fillLight.intensity = 1.75;
-    }
+    this.advanceCamera(cameraDelta);
+    this.sunsetBreathe = this.theme.id === 'sunset' ? Math.sin(this.elapsed * 0.72) * 0.085 : 0;
     this.render();
   };
 
+  private applyStudioLighting(): void {
+    const evidence = this.structureEvidenceMode !== 'normal';
+    this.projection.enable(!evidence && isLandscape(this.theme.id) ? this.qr.size : 0);
+    const studio = evidence ? 0 : isLandscape(this.theme.id) ? 1 : 1 - smoother(this.progress);
+    this.keyLight.intensity = 3.4 + this.sunsetBreathe;
+    this.fillLight.intensity = 1.75 + this.sunsetBreathe * 0.55 + studio * 0.35;
+    if (studio === this.lastStudioMix) return;
+    this.lastStudioMix = studio;
+
+    // Use the same camera progress for material changes, including reversals
+    // and the synchronous top-down capture / restoration pair.
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.18, 0.76, studio);
+    const character = this.theme.id === 'kitty' || this.theme.id === 'wanderer';
+    this.hemisphere.intensity = THREE.MathUtils.lerp(2.65, character ? 2.08 : 1.31, studio);
+    this.keyLight.shadow.intensity = 0.76 * studio;
+    this.keyLight.shadow.autoUpdate = studio > 0;
+    this.terrainMesh.receiveShadow = this.qrBodyMesh.receiveShadow = this.platform.receiveShadow = studio > 0;
+    this.qrCapMesh.receiveShadow = studio > 0;
+    const runtime = this.runtimes.get(this.theme.id);
+    // Character parts overlap at the joints. Keep their cast shadows on the
+    // board, but let the fill light model their faces without self-shadow bands.
+    if (runtime) {
+      runtime.body.receiveShadow = studio > 0 && !character;
+    }
+    const distance = THREE.MathUtils.lerp(1, this.platform.scale.x / 25, studio);
+    this.keyLight.position.set(-18, 30, 20).multiplyScalar(distance);
+    if (evidence) return;
+
+    const tint = (color: THREE.Color, scan: string, preview: string) =>
+      color.set(scan).lerp(this.studioColor.set(preview), studio);
+    tint(this.hemisphere.color, this.theme.light[0], character ? '#fff5ed' : '#eeeaff');
+    tint(this.hemisphere.groundColor, this.theme.groundEdge, character ? '#d1c3d9' : '#a696bc');
+    tint(this.keyLight.color, this.theme.light[0], '#fff5ef');
+    this.fillLight.color.set(this.theme.light[1]).lerp(this.accent, studio * 0.6);
+    tint(this.platformMaterial.color, this.theme.ground, '#242333');
+    tint(this.terrainMaterial.color, '#ffffff', '#292b42');
+    this.terrainMaterial.roughness = isLandscape(this.theme.id) ? .72 : .92;
+    if (isLandscape(this.theme.id)) this.terrainMaterial.color.setScalar(.90);
+    this.platformMaterial.roughness = THREE.MathUtils.lerp(0.96, 0.52, studio);
+    this.platform.scale.y = THREE.MathUtils.lerp(0.36, 0.88, studio);
+    this.platform.position.y = -0.13 - this.platform.scale.y * 0.5;
+    this.edgeLight.visible = studio > 0;
+    this.edgeLight.material.color.copy(this.platformMaterial.color).lerp(this.accent, studio * 0.53);
+    this.shadow.position.y = -0.14 - this.platform.scale.y;
+    this.qrBodyMaterial.roughness = THREE.MathUtils.lerp(0.78, 0.5, studio);
+    const amber = this.theme.id === 'kitty';
+    // Darken the relief underneath Kitty so its feet remain legible.
+    // A low relief under walking paws. Keep every module on the board and
+    // restore the full height for scans and all other themes.
+    this.qrBodyMesh.scale.y = this.qrCapMesh.scale.y = amber ? 1 - 0.81 * studio : 1;
+    this.qrBodyMaterial.color.setScalar(1 - (amber ? 0.63 : 0) * studio);
+    this.qrBodyMaterial.emissive.copy(this.accent).multiplyScalar((amber ? 0.018 : 0.045) * studio);
+    // Let the relief receive cast shadows with a small glow in shade. Bring
+    // its diffuse response to zero before reverting to the unlit scan finish.
+    this.litCapMaterial.color.copy(this.moduleTop).multiplyScalar((amber ? 0.185 : character ? 0.34 : 0.47) * studio);
+    this.litCapMaterial.emissive.copy(this.scanColor).lerp(this.studioColor.copy(this.moduleTop).multiplyScalar(amber ? 0.045 : 0.09), studio);
+    this.qrCapMesh.material = studio > 0 ? this.litCapMaterial : this.qrCapMaterial;
+
+    // Trim the tops to reveal bevels in perspective. In scan they return
+    // to full module coverage with the exact original vertex coordinates.
+    const source = this.capGeometry.getAttribute('position');
+    const tops = this.qrCapMesh.geometry.getAttribute('position');
+    const width = THREE.MathUtils.lerp(1, 0.83, studio);
+    for (let i = 0; i < tops.count; i += 1) {
+      tops.setXYZ(i, source.getX(i) * width, source.getY(i), source.getZ(i) * width);
+    }
+    tops.needsUpdate = true;
+  }
+
   private render(): void {
+    this.applyStudioLighting();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -2982,8 +3274,11 @@ export class VoxelGarden {
     this.controls.removeEventListener('end', this.onControlEnd);
     this.controls.removeEventListener('change', this.onControlChange);
     this.controls.dispose();
+    this.projection.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
+    materials.add(this.litCapMaterial);
+    materials.add(this.qrCapMaterial);
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         geometries.add(object.geometry);
@@ -3005,6 +3300,8 @@ export class VoxelGarden {
     });
     this.areaRenderTargets.clear();
     this.shadowTexture.dispose();
+    this.keyLight.shadow.dispose();
     this.renderer.dispose();
   }
 }
+

@@ -5,7 +5,7 @@ const read = (file: string) => readFile(file, 'utf8');
 const publicDocumentation = [
   'README.md',
   'README_FIRST.txt',
-  'RELEASE_NOTES_v1.1.1.md',
+  'RELEASE_NOTES_v1.2.0.md',
   'CHANGELOG.md',
   'docs/ARCHITECTURE.md',
   'docs/DESIGN.md',
@@ -15,12 +15,12 @@ const publicDocumentation = [
   'docs/TESTING.md',
 ] as const;
 const localizedAssets = [
-  'docs/assets/v1.1.1/pixel-wanderer-scene.en.png',
-  'docs/assets/v1.1.1/pixel-wanderer-scene.zh-TW.png',
-  'docs/assets/v1.1.1/voxel-kitty-scene.en.png',
-  'docs/assets/v1.1.1/voxel-kitty-scene.zh-TW.png',
-  'docs/assets/v1.1.1/scan-view.en.png',
-  'docs/assets/v1.1.1/scan-view.zh-TW.png',
+  'docs/assets/v1.2.0/pixel-wanderer-scene.en.png',
+  'docs/assets/v1.2.0/pixel-wanderer-scene.zh-TW.png',
+  'docs/assets/v1.2.0/voxel-kitty-scene.en.png',
+  'docs/assets/v1.2.0/voxel-kitty-scene.zh-TW.png',
+  'docs/assets/v1.2.0/scan-view.en.png',
+  'docs/assets/v1.2.0/scan-view.zh-TW.png',
 ] as const;
 
 describe('current public bilingual copy contract', () => {
@@ -45,7 +45,7 @@ describe('current public bilingual copy contract', () => {
     expect(readme).toContain('<a id="english"></a>');
     expect(readme).toContain('<a id="traditional-chinese"></a>');
     for (const asset of localizedAssets) expect(readme).toContain(asset);
-    expect(readme).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.0)/i);
+    expect(readme).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01])/i);
   });
 
   it('keeps formal public copy free of internal workflow language and obsolete names', async () => {
@@ -53,7 +53,7 @@ describe('current public bilingual copy contract', () => {
       Promise.all(publicDocumentation.map(read)).then((parts) => parts.join('\n')),
       read('README.md'),
       read('README_FIRST.txt'),
-      read('RELEASE_NOTES_v1.1.1.md'),
+      read('RELEASE_NOTES_v1.2.0.md'),
       read('src/i18n.ts'),
     ]);
     expect(documents).not.toMatch(/28%\s*[–-]\s*35%/u);
@@ -62,7 +62,7 @@ describe('current public bilingual copy contract', () => {
     expect(documents).not.toMatch(/\bR(?:[3-9]|[1-9][0-9])\b/u);
     expect(documents).not.toMatch(/\bcandidate\b|\brejected\b|accepted\s+(?:R5\s+appearance|baseline|v1\.1\.0\s+product\s+baseline)/i);
     expect(documents).not.toMatch(/候選|退件|人工驗收|已接受的\s*v1\.1\.0\s*產品基線/u);
-    expect(documents).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.0)/i);
+    expect(documents).not.toMatch(/docs[\\/]assets[\\/]v1\.(?:0\.0|1\.[01])/i);
     expect(documents).not.toMatch(/Summer tree|Snow tree|Ocean waves/u);
     expect(documents).not.toMatch(/夏樹|雪樹/u);
 
@@ -80,12 +80,8 @@ describe('current public bilingual copy contract', () => {
     expect(i18n).toContain("sunset: '日落'");
     expect(i18n).toContain("kitty: 'Voxel Kitty'");
 
-    expect(readme).toContain('six locale-matched screenshots captured from VoxelQR Studio v1.1.1');
-    expect(readme).toContain('Pixel Wanderer is a compact chibi character that scales proportionally with the QR board. In the standard Explore reference view, Voxel Kitty occupies about 8% of the board and scales proportionally as the QR matrix grows.');
-    expect(readme).toContain('Product mechanics are unchanged from v1.1.0. Character models, motion, QR generation, Scan behavior, camera controls, export, and offline operation remain the same.');
-    expect(readme).toContain('以 VoxelQR Studio v1.1.1 實際擷取的六張語系相符展示圖');
-    expect(readme).toContain('像素旅兔採用小巧的可愛比例，並會隨 QR 底板同比例縮放。在標準探索參考視角下，體素小貓約佔底板的 8%，也會隨 QR 矩陣增大而同比例放大。');
-    expect(readme).toContain('產品機制與 v1.1.0 相同；角色模型、動態、QR 產生、掃描行為、相機控制、匯出及離線操作均維持不變。');
+    for (const phrase of ['Top-down scan', 'VoxelQR Studio v1.2.0', '俯視掃描', '下載 QR 圖', 'jsQR', '1001', 'VoxelQR-Studio-v1.2.0.zip']) expect(readme).toContain(phrase);
+    expect(readme).not.toMatch(/occupies about 8%|Product mechanics are unchanged|產品機制與 v1\.1\.0 相同/);
   });
 
   it('keeps internal technical identifiers while removing public scene wording', async () => {

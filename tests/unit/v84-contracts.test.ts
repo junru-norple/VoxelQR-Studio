@@ -25,6 +25,7 @@ import {
   TOP_DOWN_EXPORT_SIDE,
   TOP_DOWN_EXPORT_SUPERSAMPLE,
   topDownExportProjectedModulePixels,
+  topDownExportSide,
   topDownExportZoom,
 } from '../../src/scene/VoxelGarden';
 const TREE_IDS = ['sakura', 'summer', 'maple', 'ginkgo', 'snow'] as const;
@@ -222,5 +223,8 @@ describe('v8.4 viewport-independent top-down export integrity', () => {
       expect(TOP_DOWN_EXPORT_SIDE % (gridSize + TOP_DOWN_EXPORT_MARGIN_MODULES)).not.toBe(0);
     });
     expect(topDownExportProjectedModulePixels(105)).toBeCloseTo(8.008, 12);
+    expect(topDownExportSide(105)).toBe(1001);
+    expect(topDownExportSide(177)).toBe(1379);
+    expect(topDownExportProjectedModulePixels(177)).toBe(7);
   });
 });

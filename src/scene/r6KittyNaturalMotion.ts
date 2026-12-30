@@ -42,7 +42,23 @@ export interface KittyNaturalRngState {
 
 export type KittyIntentShares = Record<KittyNaturalIntent, number>;
 
+// Secondary movement is integrated on the same fixed clock as navigation.
+// Saving these values with a scan snapshot makes restoration independent
+// of frame rate. None of them consume randomness from the route generator.
+export interface KittyGesture {
+  cycles: number;
+  phaseOffset: number;
+  neck: number;
+  turn: number;
+  forward: number;
+  sideways: number;
+  attention: number;
+  swish: number;
+  blink: number;
+}
+
 export interface KittyNaturalMotionState {
+  gesture: KittyGesture;
   schemaVersion: 'voxelqr-r6-kitty-natural-motion-state-v1';
   model: typeof R6_KITTY_MOTION_MODEL;
   sessionSeed: string;
@@ -105,6 +121,7 @@ export interface KittyGridReprojectionResult {
 }
 
 export interface KittyNaturalPose {
+  gesture?: KittyGesture;
   time: number;
   action: KittyNaturalAction;
   intent: KittyNaturalIntent;
@@ -386,6 +403,42 @@ function beginIntent(state: KittyNaturalMotionState, forcedIntent?: KittyNatural
   }
 }
 
+// Distance in board units, including the arc swept by the shoulders
+// during turns in place. Faster cats lengthen their stride as well.
+export const KITTY_LOCAL_TRAVEL = kittyNavigationGeometry(33).centerLimitWorld;
+export function strideLength(speed: number): number {
+  return 1.27 + 0.74 * clamp((speed - 1.83) / 3.4, 0, 1);
+}
+
+function advanceGesture(state: KittyNaturalMotionState, dt: number): void {
+  const g = state.gesture;
+  const smooth = (was: number, goal: number, seconds: number) =>
+    was + (goal - was) * (1 - Math.exp(-dt / seconds));
+  const s = Math.sin(state.heading), c = Math.cos(state.heading);
+  const forward = (state.velocity.x * s + state.velocity.z * c) * KITTY_LOCAL_TRAVEL;
+  const sideways = (state.velocity.x * c - state.velocity.z * s) * KITTY_LOCAL_TRAVEL;
+  const speed = Math.hypot(forward, sideways, 0.92 * state.angularVelocity);
+  g.cycles += dt * speed / strideLength(speed);
+  g.forward = smooth(g.forward, forward, 0.058);
+  g.sideways = smooth(g.sideways, sideways, 0.065);
+  g.turn = smooth(g.turn, state.angularVelocity, 0.072);
+
+  const progress = clamp(state.intentElapsedSeconds / state.intentDurationSeconds, 0, 1);
+  const envelope = Math.sin(progress * Math.PI) ** 2;
+  const observing = state.intent === 'observe';
+  const sign = ((state.rng.words[0] >>> 3) & 1) === 0 ? -1 : 1;
+  const aim = observing ? Math.sin(progress * Math.PI) * 0.44 * sign
+    : state.intent === 'tail' ? -0.14 * envelope
+    : clamp(wrapAngle(state.desiredHeading - state.heading) * 0.22, -0.17, 0.17);
+  g.neck = smooth(g.neck, aim, 0.105);
+  g.attention = smooth(g.attention, observing ? envelope : 0, 0.074);
+  g.swish = smooth(g.swish, state.intent === 'tail' ? envelope : 0, 0.075);
+  // A longer, relaxed blink near the end of a look, after the ears perk.
+  const closing = clamp((progress - 0.64) / 0.12, 0, 1);
+  const opening = clamp((progress - 0.79) / 0.18, 0, 1);
+  g.blink = observing ? Math.sin(closing * Math.PI / 2) ** 2 * Math.cos(opening * Math.PI / 2) ** 2 : 0;
+}
+
 function simulationStep(state: KittyNaturalMotionState, deltaSeconds: number): void {
   state.elapsedSeconds += deltaSeconds;
   state.intentElapsedSeconds += deltaSeconds;
@@ -465,6 +518,7 @@ function simulationStep(state: KittyNaturalMotionState, deltaSeconds: number): v
   state.position = nextPosition;
   state.velocity = nextVelocity;
   state.speed = Math.hypot(nextVelocity.x, nextVelocity.z);
+  advanceGesture(state, deltaSeconds);
   state.distanceTravelled += distance;
   state.gaitDistance += distance;
   state.maximumSpeed = Math.max(state.maximumSpeed, state.speed);
@@ -493,6 +547,10 @@ export function createKittyNaturalMotion(
     sessionSeed,
     seedSource,
     rng: { algorithm: 'xoshiro128ss', words: seedWords(sessionSeed), draws: 0 },
+    gesture: {
+      cycles: 0, phaseOffset: (seedWords(sessionSeed)[3] % 4096) * Math.PI / 2048,
+      neck: 0, turn: 0, forward: 0, sideways: 0, attention: 0, swish: 0, blink: 0,
+    },
     elapsedSeconds: 0,
     accumulatorSeconds: 0,
     position: { x: 0, z: 0 },
@@ -688,15 +746,12 @@ export function sampleKittyNaturalPose(
   else if (state.intent === 'observe') action = 'look';
   else if (state.intent === 'turn') action = 'turn';
   else action = 'idle';
-  const observeDirection = ((state.rng.words[0] >>> 3) & 1) === 0 ? -1 : 1;
-  const headYaw = state.intent === 'observe'
-    ? Math.sin(clamp(state.intentElapsedSeconds / Math.max(state.intentDurationSeconds, 1e-9), 0, 1) * Math.PI) * 0.42 * observeDirection
-    : state.intent === 'tail'
-      ? Math.sin(state.intentElapsedSeconds * 1.7) * 0.18
-      : clamp(wrapAngle(state.desiredHeading - state.heading) * 0.22, -0.16, 0.16);
-  const seedPhase = (state.rng.words[3] % 4096) / 4096 * Math.PI * 2;
-  const tailPlay = state.intent === 'tail' ? Math.sin(state.intentElapsedSeconds * 3.2) * 0.12 : 0;
+  const gesture = state.gesture;
+  const headYaw = gesture.neck;
+  const seedPhase = gesture.phaseOffset;
+  const tailPlay = Math.sin(state.elapsedSeconds * 4.6) * gesture.swish * 0.12;
   return {
+    gesture: { ...gesture },
     time: fixed(state.elapsedSeconds, 6),
     action,
     intent: state.intent,

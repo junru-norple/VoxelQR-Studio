@@ -1,0 +1,642 @@
+{
+  "schemaVersion": "1.0.0",
+  "productVersion": "v1.2.0",
+  "captures": [
+    {
+      "pairId": "pixel-wanderer-scene",
+      "version": "v1.2.0",
+      "theme": "wanderer",
+      "locale": "en",
+      "relativePath": "docs/assets/v1.2.0/pixel-wanderer-scene.en.png",
+      "bytes": 879733,
+      "sha256": "a33f0172a712abc30d3976ed99db32be0072f330c1f59186a42e42adc2bcb3c5",
+      "payload": "https://example.com/voxelqr-studio",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "applicationState": {
+        "theme": "wanderer",
+        "mode": "closeup",
+        "transitionProgress": 0,
+        "animationTimeSeconds": 1.88
+      },
+      "camera": {
+        "projection": "orthographic",
+        "fov": null,
+        "position": [
+          -30.606365,
+          26.708372,
+          77.960863
+        ],
+        "quaternion": [
+          -0.04908,
+          -0.188623,
+          -0.009439,
+          0.980777
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "target": [
+          1.133432,
+          18.122698,
+          -1.505303
+        ],
+        "zoom": 0.604323,
+        "near": 0.1,
+        "far": 360,
+        "frustum": {
+          "left": -21.625592,
+          "right": 21.625592,
+          "top": 18,
+          "bottom": -18
+        },
+        "viewMatrix": [
+          0.928665,
+          0.03703,
+          -0.369067,
+          0,
+          0,
+          0.995004,
+          0.099833,
+          0,
+          0.37092,
+          -0.092712,
+          0.924025,
+          0,
+          -0.494231,
+          -18.21369,
+          -86,
+          1
+        ],
+        "projectionMatrix": [
+          0.027945,
+          0,
+          0,
+          0,
+          0,
+          0.033573,
+          0,
+          0,
+          0,
+          0,
+          -0.005557,
+          0,
+          0,
+          0,
+          -1.000556,
+          1
+        ]
+      },
+      "composition": {
+        "view": "front-three-quarter",
+        "canvas": {
+          "width": 1014,
+          "height": 844
+        },
+        "projectedHeroToQrRatio": 0.896002
+      },
+      "captureSource": {
+        "kind": "actual-application",
+        "runtime": "web",
+        "productVersion": "v1.2.0",
+        "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
+        "synthetic": false
+      }
+    },
+    {
+      "pairId": "pixel-wanderer-scene",
+      "version": "v1.2.0",
+      "theme": "wanderer",
+      "locale": "zh-TW",
+      "relativePath": "docs/assets/v1.2.0/pixel-wanderer-scene.zh-TW.png",
+      "bytes": 874755,
+      "sha256": "12df74e50909126888b2ce67525e6690e710df304b6e10d21a85888024fc624a",
+      "payload": "https://example.com/voxelqr-studio",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "applicationState": {
+        "theme": "wanderer",
+        "mode": "closeup",
+        "transitionProgress": 0,
+        "animationTimeSeconds": 1.88
+      },
+      "camera": {
+        "projection": "orthographic",
+        "fov": null,
+        "position": [
+          -30.606365,
+          26.708372,
+          77.960863
+        ],
+        "quaternion": [
+          -0.04908,
+          -0.188623,
+          -0.009439,
+          0.980777
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "target": [
+          1.133432,
+          18.122698,
+          -1.505303
+        ],
+        "zoom": 0.604323,
+        "near": 0.1,
+        "far": 360,
+        "frustum": {
+          "left": -21.625592,
+          "right": 21.625592,
+          "top": 18,
+          "bottom": -18
+        },
+        "viewMatrix": [
+          0.928665,
+          0.03703,
+          -0.369067,
+          0,
+          0,
+          0.995004,
+          0.099833,
+          0,
+          0.37092,
+          -0.092712,
+          0.924025,
+          0,
+          -0.494231,
+          -18.21369,
+          -86,
+          1
+        ],
+        "projectionMatrix": [
+          0.027945,
+          0,
+          0,
+          0,
+          0,
+          0.033573,
+          0,
+          0,
+          0,
+          0,
+          -0.005557,
+          0,
+          0,
+          0,
+          -1.000556,
+          1
+        ]
+      },
+      "composition": {
+        "view": "front-three-quarter",
+        "canvas": {
+          "width": 1014,
+          "height": 844
+        },
+        "projectedHeroToQrRatio": 0.896002
+      },
+      "captureSource": {
+        "kind": "actual-application",
+        "runtime": "web",
+        "productVersion": "v1.2.0",
+        "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
+        "synthetic": false
+      }
+    },
+    {
+      "pairId": "voxel-kitty-scene",
+      "version": "v1.2.0",
+      "theme": "kitty",
+      "locale": "en",
+      "relativePath": "docs/assets/v1.2.0/voxel-kitty-scene.en.png",
+      "bytes": 806128,
+      "sha256": "8b9d7588c2775df8e69986c714c8e9f7c97a927bdef6894a58caee331cfe8d4e",
+      "payload": "https://example.com/voxelqr-studio",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "applicationState": {
+        "theme": "kitty",
+        "mode": "closeup",
+        "transitionProgress": 0,
+        "animationTimeSeconds": 4.25
+      },
+      "camera": {
+        "projection": "orthographic",
+        "fov": null,
+        "position": [
+          35.684223,
+          12.073648,
+          -84.213131
+        ],
+        "quaternion": [
+          -0.011839,
+          0.976933,
+          0.056236,
+          0.205667
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "target": [
+          1.240004,
+          2.205432,
+          -6.03248
+        ],
+        "zoom": 4.634374,
+        "near": 0.1,
+        "far": 360,
+        "frustum": {
+          "left": -21.625592,
+          "right": 21.625592,
+          "top": 18,
+          "bottom": -18
+        },
+        "viewMatrix": [
+          -0.915122,
+          -0.046263,
+          0.400514,
+          0,
+          0,
+          0.993395,
+          0.114747,
+          0,
+          -0.403177,
+          0.105007,
+          -0.909077,
+          0,
+          -1.297404,
+          -1.500044,
+          -92.233696,
+          1
+        ],
+        "projectionMatrix": [
+          0.2143,
+          0,
+          0,
+          0,
+          0,
+          0.257465,
+          0,
+          0,
+          0,
+          0,
+          -0.005557,
+          0,
+          0,
+          0,
+          -1.000556,
+          1
+        ]
+      },
+      "composition": {
+        "view": "front-three-quarter",
+        "canvas": {
+          "width": 1014,
+          "height": 844
+        },
+        "projectedHeroToQrRatio": 0.115633
+      },
+      "captureSource": {
+        "kind": "actual-application",
+        "runtime": "web",
+        "productVersion": "v1.2.0",
+        "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
+        "synthetic": false
+      }
+    },
+    {
+      "pairId": "voxel-kitty-scene",
+      "version": "v1.2.0",
+      "theme": "kitty",
+      "locale": "zh-TW",
+      "relativePath": "docs/assets/v1.2.0/voxel-kitty-scene.zh-TW.png",
+      "bytes": 801268,
+      "sha256": "973ec1dcd12de56ed3f6faed0b204b94ad35f7482e2463faec83e283cf304faa",
+      "payload": "https://example.com/voxelqr-studio",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "applicationState": {
+        "theme": "kitty",
+        "mode": "closeup",
+        "transitionProgress": 0,
+        "animationTimeSeconds": 4.25
+      },
+      "camera": {
+        "projection": "orthographic",
+        "fov": null,
+        "position": [
+          35.684223,
+          12.073648,
+          -84.213131
+        ],
+        "quaternion": [
+          -0.011839,
+          0.976933,
+          0.056236,
+          0.205667
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "target": [
+          1.240004,
+          2.205432,
+          -6.03248
+        ],
+        "zoom": 4.634374,
+        "near": 0.1,
+        "far": 360,
+        "frustum": {
+          "left": -21.625592,
+          "right": 21.625592,
+          "top": 18,
+          "bottom": -18
+        },
+        "viewMatrix": [
+          -0.915122,
+          -0.046263,
+          0.400514,
+          0,
+          0,
+          0.993395,
+          0.114747,
+          0,
+          -0.403177,
+          0.105007,
+          -0.909077,
+          0,
+          -1.297404,
+          -1.500044,
+          -92.233696,
+          1
+        ],
+        "projectionMatrix": [
+          0.2143,
+          0,
+          0,
+          0,
+          0,
+          0.257465,
+          0,
+          0,
+          0,
+          0,
+          -0.005557,
+          0,
+          0,
+          0,
+          -1.000556,
+          1
+        ]
+      },
+      "composition": {
+        "view": "front-three-quarter",
+        "canvas": {
+          "width": 1014,
+          "height": 844
+        },
+        "projectedHeroToQrRatio": 0.115633
+      },
+      "captureSource": {
+        "kind": "actual-application",
+        "runtime": "web",
+        "productVersion": "v1.2.0",
+        "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
+        "synthetic": false
+      }
+    },
+    {
+      "pairId": "scan-view",
+      "version": "v1.2.0",
+      "theme": "sakura",
+      "locale": "en",
+      "relativePath": "docs/assets/v1.2.0/scan-view.en.png",
+      "bytes": 644470,
+      "sha256": "59cb254db95f8cde557acfd56c40408818961bfe4c9d796dcaf56a6702bf5158",
+      "payload": "https://example.com/voxelqr-studio",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "applicationState": {
+        "theme": "sakura",
+        "mode": "scan",
+        "transitionProgress": 1,
+        "animationTimeSeconds": 1.5
+      },
+      "camera": {
+        "projection": "orthographic",
+        "fov": null,
+        "position": [
+          0,
+          250,
+          0
+        ],
+        "quaternion": [
+          -0.707107,
+          0,
+          0,
+          0.707107
+        ],
+        "up": [
+          0,
+          0,
+          -1
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "zoom": 0.765957,
+        "near": 0.1,
+        "far": 360,
+        "frustum": {
+          "left": -29.87234,
+          "right": 29.87234,
+          "top": 18,
+          "bottom": -18
+        },
+        "viewMatrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -250,
+          1
+        ],
+        "projectionMatrix": [
+          0.025641,
+          0,
+          0,
+          0,
+          0,
+          0.042553,
+          0,
+          0,
+          0,
+          0,
+          -0.005557,
+          0,
+          0,
+          0,
+          -1.000556,
+          1
+        ]
+      },
+      "composition": {
+        "view": "top-down",
+        "canvas": {
+          "width": 1014,
+          "height": 611
+        }
+      },
+      "captureSource": {
+        "kind": "actual-application",
+        "runtime": "web",
+        "productVersion": "v1.2.0",
+        "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
+        "synthetic": false
+      },
+      "scan": {
+        "topDown": true,
+        "decodedPayload": "https://example.com/voxelqr-studio"
+      }
+    },
+    {
+      "pairId": "scan-view",
+      "version": "v1.2.0",
+      "theme": "sakura",
+      "locale": "zh-TW",
+      "relativePath": "docs/assets/v1.2.0/scan-view.zh-TW.png",
+      "bytes": 640237,
+      "sha256": "ab523636e61f8b925309feecfe543b101c019ab58e26b7c157fdbfd317667223",
+      "payload": "https://example.com/voxelqr-studio",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "applicationState": {
+        "theme": "sakura",
+        "mode": "scan",
+        "transitionProgress": 1,
+        "animationTimeSeconds": 1.5
+      },
+      "camera": {
+        "projection": "orthographic",
+        "fov": null,
+        "position": [
+          0,
+          250,
+          0
+        ],
+        "quaternion": [
+          -0.707107,
+          0,
+          0,
+          0.707107
+        ],
+        "up": [
+          0,
+          0,
+          -1
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "zoom": 0.765957,
+        "near": 0.1,
+        "far": 360,
+        "frustum": {
+          "left": -29.87234,
+          "right": 29.87234,
+          "top": 18,
+          "bottom": -18
+        },
+        "viewMatrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -250,
+          1
+        ],
+        "projectionMatrix": [
+          0.025641,
+          0,
+          0,
+          0,
+          0,
+          0.042553,
+          0,
+          0,
+          0,
+          0,
+          -0.005557,
+          0,
+          0,
+          0,
+          -1.000556,
+          1
+        ]
+      },
+      "composition": {
+        "view": "top-down",
+        "canvas": {
+          "width": 1014,
+          "height": 611
+        }
+      },
+      "captureSource": {
+        "kind": "actual-application",
+        "runtime": "web",
+        "productVersion": "v1.2.0",
+        "htmlSha256": "760394143e91e5f4567724843181e517fd15a27ddfbe9174024b2b0996af300e",
+        "synthetic": false
+      },
+      "scan": {
+        "topDown": true,
+        "decodedPayload": "https://example.com/voxelqr-studio"
+      }
+    }
+  ]
+}

@@ -4,54 +4,18 @@
 
 # QR pipeline
 
-## Production flow
-
-1. Normalize the selected URL or text and create one canonical QR matrix with the local `qrcode` package.
-2. Build deterministic character/theme bodies and QR caps from that matrix. Visual micro-detail may subdivide a logical module, but it never changes the module bit or quiet zone.
-3. For Voxel Kitty, derive a safe physical-board inset from the actual matrix and the defined visual and shadow envelope. The natural-motion controller uses a per-launch seed and explores this domain without a fixed route or waypoint order. Encoded-content or matrix changes preserve the random stream, high-level action, turning state, and world position while safely replacing an obsolete destination when necessary.
-4. Render one colored WebGL scene. Explore shows the 3D composition. Scan first freezes Kitty's complete state, hides every Kitty renderable and its shadow, and then moves the same orthographic camera to top-down. Returning to Explore restores the exact state and continues the same random stream.
-5. Export captures the same top-down scene at 1001×1001. There is no second QR renderer, `<img>`, SVG, overlay, synthetic bitmap, or scan-only recolor.
-6. `jsQR` decodes pixels captured from the actual `#garden-canvas` across all nine themes, representative content classes, animated Scan frames, and the export sweep.
-
-## Required contracts
-
-- A single canonical matrix drives Scene, Scan, and export.
-- All nine themes retain the logical matrix and complete quiet zone.
-- Kitty and its shadow contribute no pixels in Scan.
-- Explore → Scan → Explore preserves the full Kitty state exactly.
-- Export remains a real capture of the production scene and decodes at 1001×1001.
-- Static, animated, single-file Web, and Windows checks decode the built application surfaces without network access.
-
-Automated decoding verifies rendered pixels. Physical-phone results can still vary with camera focus, glare, distance, display density, and the scanner application.
-
-## Compatibility note
-
-The internal `hero:v1.1.0` deterministic seed namespace remains unchanged to preserve the byte-compatible geometry and motion behavior established in v1.1.0. It is a technical behavior-contract identifier, not release metadata or a user-facing product version.
+1. Trim the input. URL mode adds https:// when a scheme with :// is absent. Empty or oversized input disables scanning and export immediately.
+2. Build one matrix at error correction level H. For short inputs the minimum size is 25 × 25 modules (QR version 2), which adds an alignment pattern. Keep the encoder's reserved cells and the quiet zone. A landscape shader projects the matrix onto the terrain and model surfaces in world coordinates. The camera angle controls the contrast. Character scenes retain their own dedicated board geometry.
+3. Top-down scan aligns the orthographic camera. Scan the settled result with all four margins visible. The QR download captures this scene at 1001 × 1001 pixels.
+4. jsQR reads the PNG in memory. If it cannot locate the symbol, the app retries from the actual center pixel of each module, including the margins. The UTF-8 result must exactly match the normalized input. A failed check or an intervening edit cancels the download. An independent reader can still behave differently.
+5. Save scene captures the current view without a scan guarantee.
 
 <a id="traditional-chinese"></a>
 
-# QR 處理流程
+# QR 流程
 
-## 正式流程
-
-1. 正規化選定的網址或文字，並使用本機 `qrcode` 套件產生唯一的權威 QR 矩陣。
-2. 依該矩陣建立確定性的角色／主題本體與 QR 頂面。視覺微細節可以細分邏輯模組，但永遠不會改變模組位元或留白區。
-3. Voxel Kitty 會依實際矩陣及既定的視覺與陰影邊界，推導安全的實體底板內縮範圍。自然動態控制器使用每次啟動建立的種子，在此範圍內探索，不採固定路線或路點順序。編碼內容或矩陣改變時，程式會保留隨機資料流、高階動作、轉向狀態及世界座標位置，只在必要時安全更換已失效的目的地。
-4. 程式只渲染一個彩色 WebGL 場景。探索模式顯示 3D 構圖；俯視掃描會先凍結小貓的完整狀態、隱藏所有小貓可渲染物件與陰影，再把同一部正交相機移到俯視角度。返回探索模式後，程式會精確還原狀態並延續同一組隨機資料流。
-5. 匯出功能會以 1001×1001 擷取相同的俯視場景；不存在第二個 QR 渲染器、`<img>`、SVG、疊加層、合成點陣圖或僅供掃描使用的重新著色。
-6. `jsQR` 會解碼實際 `#garden-canvas` 的擷取像素，涵蓋九種主題、代表性內容類別、動態掃描畫面及完整匯出取樣。
-
-## 必要契約
-
-- 場景、掃描與匯出都由同一個權威矩陣驅動。
-- 九種主題都保留邏輯矩陣與完整留白區。
-- 掃描模式中的小貓與陰影不得產生任何像素。
-- 探索 → 掃描 → 探索必須精確保存完整小貓狀態。
-- 匯出必須是正式場景的真實擷取，並能在 1001×1001 解碼。
-- 靜態、動態、單檔 Web 及 Windows 檢查都必須解碼實際建置的應用程式畫面，且不使用網路。
-
-自動解碼驗證實際渲染像素。實體手機結果仍可能受相機對焦、反光、距離、顯示密度及掃描應用程式影響。
-
-## 相容性說明
-
-內部 `hero:v1.1.0` 確定性種子命名空間維持不變，用於保留 v1.1.0 所建立的幾何與動態位元相容性。它是技術行為契約識別字，不是發行中繼資料或使用者可見的產品版本。
+1. 去除輸入前後空白。網址模式會在沒有含 :// 的協定時補上 https://。空白或超量輸入會立即停用掃描及匯出。
+2. 使用 H 級容錯建立單一矩陣。短內容最小為 25 × 25 格（QR 版本 2），多一個對位圖案。保留編碼器的保留格與靜區。風景主題的著色器用世界座標把矩陣投影到地形與模型表面，鏡頭角度控制對比。角色主題保留專用底板幾何。
+3. 「俯視掃描」會對正正交鏡頭。等畫面停穩，保持四邊留白再掃描。「下載 QR 圖」以 1001 × 1001 像素擷取這個場景。
+4. jsQR 在記憶體讀取 PNG。若無法定位，程式會用每格實際中心像素及留白重試。解出的 UTF-8 內容必須與正規化輸入完全一致。核對失敗或期間更改內容都會取消下載。其他讀取器仍可能有不同結果。
+5. 「儲存場景圖」擷取當前視角，不保證能用於掃描。

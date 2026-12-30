@@ -4,6 +4,13 @@
 
 # Changelog
 
+## 1.2.0 — integrated landscapes and verified QR downloads
+
+- Five seasonal trees, Sunset and Ocean Waves carry parts of the QR pattern on the 3D models. The pattern follows the camera angle. The three corner markers stay visible from above.
+- Pixel Wanderer greets you with a tilt of the head and a flick of the ears. Voxel Kitty shifts its weight with each step and follows through with its tail. Use **Close-up** to follow either character.
+- Short text now starts at 25 × 25 modules to include an alignment pattern for angled scans. Larger symbols retain their original size.
+- The responsive editor includes theme thumbnails, animation controls and a full-screen view. It clears outdated results when input is invalid. The app checks the QR PNG locally with jsQR before downloading it.
+
 ## 1.1.1 — documentation, localization, and public presentation
 
 - Refined the public character-scale descriptions for clear, accurate product guidance.
@@ -32,6 +39,13 @@ Pixel Wanderer is a compact chibi character that scales proportionally with the 
 <a id="traditional-chinese"></a>
 
 # 變更紀錄
+
+## 1.2.0 — 場景融合與 QR 下載驗證
+
+- 五種季節樹木、日落與海浪都在模型表面承載部分 QR 圖案。圖案隨鏡頭角度逐漸顯現，俯視時保留三個清楚的角落定位標記。
+- 像素旅兔會歪頭打招呼、輕動耳朵，Voxel Kitty 走路時會轉移重心，尾巴跟著步伐擺動。選「主角特寫」就能跟著牠們看。
+- 短文字改用至少 25 × 25 格的 QR Code，增加一個對位圖案協助斜角辨識。較大的碼維持原有尺寸。
+- 介面會配合螢幕寬度調整，支援主題縮圖、暫停動畫和全螢幕。輸入無效時會清除舊結果。下載 QR 圖前，程式會先在本機用 jsQR 解碼核對。
 
 ## 1.1.1 — 文件、本地化與公開展示
 

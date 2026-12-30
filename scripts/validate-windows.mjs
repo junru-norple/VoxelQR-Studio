@@ -7,12 +7,12 @@ import net from 'node:net';
 import path from 'node:path';
 import {
   assert, assertVisibleLocaleCoherence, buildRoot, canvasFrame, decodePng, ensureEvidenceDirs, previewRoot,
-  setPayloadAndWait, setScanAndWait, setSceneAndWait, themes, validationRoot, waitForGarden, writeEvidence,
+  setPayloadAndWait, setScanAndWait, setSceneAndWait, themes, validationRoot, validationVersion, waitForGarden, writeEvidence,
 } from './validation-helpers.mjs';
 
 const executablePath = path.join(buildRoot, 'windows', 'VoxelQR-Studio.exe');
 assert(existsSync(executablePath), 'WINDOWS_RUNTIME_FRESH_BUILD_MISSING');
-const executableSource = 'v1.1.1-build';
+const executableSource = validationVersion + '-build';
 const profileBase = path.join(validationRoot, 'runtime-profiles');
 await mkdir(profileBase, { recursive: true });
 const profileRoot = await mkdtemp(path.join(profileBase, 'windows-portable-'));
@@ -135,6 +135,7 @@ const stderr = [];
 const portableProcess = spawn(
   executablePath,
   [
+    '--remote-debugging-address=127.0.0.1',
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${profileRoot}`,
     `--crash-dumps-dir=${crashRoot}`,
@@ -143,7 +144,6 @@ const portableProcess = spawn(
     '--no-first-run',
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
-    '--disable-gpu-sandbox',
     '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',
@@ -171,6 +171,7 @@ try {
   page = await waitForApplicationPage(context, startupDiagnostics);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const externalRequests = [];
+  assert(!startupDiagnostics.pageErrors.length && !startupDiagnostics.consoleErrors.length, `WINDOWS_STARTUP: ${JSON.stringify(startupDiagnostics)}`);
   const consoleErrors = [];
   page.on('request', (request) => {
     const protocol = new URL(request.url()).protocol;
@@ -217,7 +218,7 @@ try {
     WINDOWS_BRAND_GATE: 'PASS_EXACT_VOXELQR_STUDIO',
     WINDOWS_LOCALE_COHERENCE_GATE: 'PASS_EN_AND_ZH_TW_ALL_REQUIRED_VISIBLE_TEXT',
     localeCoherence,
-    WINDOWS_PORTABLE_SOURCE_GATE: 'PASS_PROJECT_CONTAINED_V1_1_1_BUILD_EXE_PRE_ACCEPTANCE',
+    WINDOWS_PORTABLE_SOURCE_GATE: 'PASS_PORTABLE_EXE_BUILD',
     executableSource,
     WINDOWS_QR_RUNTIME_GATE: `PASS_${themes.length}_OF_${themes.length}`,
     WINDOWS_OFFLINE_GATE: 'PASS_0_REQUESTS',

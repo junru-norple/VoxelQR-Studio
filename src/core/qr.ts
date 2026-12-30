@@ -6,9 +6,13 @@ export interface CanonicalQr {
   payload: string;
   size: number;
   matrix: boolean[][];
+  /** Alignment, timing, finder, format and version modules from the encoder. */
+  reserved?: Uint8Array;
 }
 
-export const MAX_PAYLOAD_LENGTH = 600;
+// Version 40-H fits at most 3057 digits. All other modes cost more per
+// UTF-16 code unit, so this is just a cheap guard for oversized pastes.
+export const MAX_PAYLOAD_LENGTH = 3057;
 export const QUIET_ZONE = 4;
 
 export function canonicalizePayload(raw: string, type: PayloadType): string {
@@ -20,18 +24,36 @@ export function canonicalizePayload(raw: string, type: PayloadType): string {
   return trimmed;
 }
 
-export function createCanonicalQr(raw: string, type: PayloadType): CanonicalQr {
+/** Version 2 adds the first alignment pattern. Keep the smallest symbols
+ * readable off-axis without changing their data or level H correction. */
+export function createStudioQr(raw: string, type: PayloadType): CanonicalQr {
+  return createCanonicalQr(raw, type, 2);
+}
+
+export function createCanonicalQr(raw: string, type: PayloadType, minimumVersion: 1 | 2 = 1): CanonicalQr {
   const payload = canonicalizePayload(raw, type);
   if (!payload) throw new Error('EMPTY_PAYLOAD');
-  if ([...payload].length > MAX_PAYLOAD_LENGTH) throw new Error('PAYLOAD_TOO_LONG');
+  if (payload.length > MAX_PAYLOAD_LENGTH) throw new Error('PAYLOAD_TOO_LONG');
 
-  const qr = QRCode.create(payload, { errorCorrectionLevel: 'H' });
+  let qr: QRCode.QRCode;
+  try {
+    qr = QRCode.create(payload, { errorCorrectionLevel: 'H' });
+    if (qr.version < minimumVersion) {
+      qr = QRCode.create(payload, { errorCorrectionLevel: 'H', version: minimumVersion });
+    }
+  } catch (error) {
+    // qrcode reports capacity errors by message, with no dedicated error code.
+    if (error instanceof Error && error.message.includes('amount of data is too big')) {
+      throw new Error('PAYLOAD_TOO_LONG', { cause: error });
+    }
+    throw error;
+  }
   const size = qr.modules.size;
   const data = qr.modules.data;
   const matrix = Array.from({ length: size }, (_, row) =>
     Array.from({ length: size }, (_, column) => Boolean(data[row * size + column])),
   );
-  return { payload, size, matrix };
+  return { payload, size, matrix, reserved: qr.modules.reservedBit };
 }
 
 export interface RgbaImage {

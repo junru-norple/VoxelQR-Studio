@@ -1,8 +1,11 @@
 import './styles.css';
-import { createCanonicalQr, type CanonicalQr, type PayloadType } from './core/qr';
+import { icon, prismMark } from './icons';
+import { verifyPng } from './core/verifyPng';
+import { createStudioQr, type CanonicalQr, type PayloadType } from './core/qr';
 import { t, type Locale, type MessageKey } from './i18n';
 import {
   VoxelGarden,
+  TOP_DOWN_EXPORT_MARGIN_MODULES,
   type GardenStats,
   type HeroAreaWindowMetric,
   type ProjectedCompositionMetric,
@@ -43,7 +46,7 @@ import {
 } from './scene/r5CharacterContract';
 import { isStudioThemeId, STUDIO_THEME_IDS, THEMES, type StudioThemeId } from './themes';
 
-type Mode = 'scene' | 'scan';
+type Mode = 'scene' | 'closeup' | 'scan';
 type InspectionView = 'front' | 'three-quarter' | 'three-quarter-rear' | 'side' | 'left-side' | 'right-side' | 'back' | 'low' | 'top' | 'top-oblique';
 type StructureEvidenceMode = 'normal' | 'color-structure' | 'grayscale' | 'leafless';
 
@@ -62,7 +65,7 @@ declare global {
       setMode: (mode: Mode) => void;
       setLocale: (locale: Locale) => void;
       setPayload: (payload: string, type?: PayloadType) => Promise<void>;
-      getQr: () => CanonicalQr;
+      getQr: () => CanonicalQr | null;
       setInspectionView: (view: InspectionView) => void;
       setInspectionOrbitAngle: (angleDegrees: number) => void;
       resetView: () => void;
@@ -98,9 +101,18 @@ declare global {
 const defaultPayload = 'https://example.com/voxelqr-studio';
 let locale = readPreference<Locale>('voxelqr-locale', ['zh-TW', 'en'], 'zh-TW');
 let theme = readPreference<StudioThemeId>('voxelqr-theme', STUDIO_THEME_IDS, 'sakura');
+// Comparison links can point at a scene without replacing a saved preference.
+const previewLink = new URLSearchParams(location.hash.slice(1));
+const linkedTheme = STUDIO_THEME_IDS.find(id => id === previewLink.get('scene'));
+if (linkedTheme) {
+  theme = linkedTheme;
+  const language = previewLink.get('lang');
+  if (language === 'zh-TW' || language === 'en') locale = language;
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* file URL restrictions */ }
+}
 let payloadType: PayloadType = 'url';
 let mode: Mode = 'scene';
-let qr = createCanonicalQr(defaultPayload, payloadType);
+let qr = createStudioQr(defaultPayload, payloadType);
 let toastTimer = 0;
 let inputFrame = 0;
 let latestInputAt = performance.now();
@@ -146,109 +158,155 @@ function percentile(values: number[], value: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * value) - 1)];
 }
 
+const thumbnails = import.meta.glob<string>('./thumbnails/*.png', { eager: true, query: '?inline', import: 'default' });
+const cameras = ['scene', 'closeup', 'scan'] as const;
+let paused = false;
+let immersive = false;
+let composing = false;
+let inputValid = true;
+let revision = 0;
+let verifying = false;
+let inputIssue: MessageKey | null = null;
+
+function copy(key: MessageKey): string {
+  return `<span data-i18n="${key}">${label(key)}</span>`;
+}
+
 function themeCards(): string {
-  return STUDIO_THEME_IDS.map((id) => {
-    const palette = THEMES[id];
-    return `<button type="button" class="theme-card" data-theme="${id}" aria-pressed="${id === theme}"
-      style="--card-dark:${palette.scanDark};--card-mid:${palette.mid};--card-bright:${palette.bright};--card-light:${palette.highlight}">
-      <span class="theme-card-art" aria-hidden="true"><i></i><i></i><i></i><i></i><b>${palette.glyph}</b></span>
-      <span class="theme-card-copy"><strong data-theme-label="${id}">${label(id)}</strong><small data-theme-description="${id}">${themeDescription(id)}</small></span>
-      <span class="selected-check" aria-hidden="true">✓</span>
-    </button>`;
+  return STUDIO_THEME_IDS.map((id) => `
+    <button type="button" class="theme-card" data-theme="${id}" aria-pressed="${id === theme}">
+      <img src="${thumbnails[`./thumbnails/${id}.png`]}" alt="" draggable="false">
+      <strong data-i18n="${id}">${label(id)}</strong>
+      <span class="visually-hidden" data-theme-description data-i18n="${themeDescriptionKeys[id]}">${themeDescription(id)}</span>
+      <span class="selected-check">${icon('check')}</span>
+    </button>`).join('');
+}
+
+// A fixed sequence keeps the tiny out-of-focus voxels in the same places
+// when switching themes or languages. They sit behind the WebGL canvas.
+function atmosphere(): string {
+  const fraction = (n: number) => (Math.sin(n * 132.713) * 3198.24) % 1;
+  const noise = (n: number) => Math.abs(fraction(n));
+  return Array.from({ length: 68 }, (_, i) => {
+    const size = 1.2 + Math.pow(noise(i + 73), 5) * 5;
+    return `<b style="left:${(noise(i + 2) * 99).toFixed(2)}%;top:${(5 + noise(i + 315) * 85).toFixed(2)}%;width:${size.toFixed(1)}px;opacity:${(.15 + noise(i + 55) * .65).toFixed(2)};animation-delay:-${i * 1.43}s"></b>`;
   }).join('');
 }
 
 function appMarkup(): string {
   return `
-    <div class="studio-shell">
-      <header class="studio-bar">
-        <a class="brand" href="#garden-stage" aria-label="VoxelQR Studio home">
-          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span>
-          <span><strong>VoxelQR Studio</strong><small data-i18n="productName">${label('productName')}</small></span>
-        </a>
-        <div class="studio-meta">
-          <span class="offline-badge"><i aria-hidden="true"></i><span data-i18n="offline">${label('offline')}</span></span>
-          <button type="button" id="compact-scan-exit" class="compact-scan-exit"><span aria-hidden="true">◆</span><span data-i18n="scene">${label('scene')}</span></button>
-          <div class="language-toggle" role="group" aria-label="Language">
-            <button type="button" data-locale="zh-TW" aria-pressed="${locale === 'zh-TW'}">繁中</button>
-            <button type="button" data-locale="en" aria-pressed="${locale === 'en'}">EN</button>
-          </div>
+    <main class="workspace">
+      <header class="studio-header">
+        <div class="brand">
+          ${prismMark}
+          <strong>VoxelQR <span>Studio</span></strong>
+        </div>
+        <div class="offline-badge"><i aria-hidden="true"></i>${copy('offline')}</div>
+        <div class="language-toggle" role="group" data-aria="language">
+          ${icon('globe')}
+          <button type="button" data-locale="zh-TW" lang="zh-Hant">繁中</button>
+          <button type="button" data-locale="en" lang="en">EN</button>
         </div>
       </header>
-
-      <main class="workspace">
-        <section class="stage" id="garden-stage" aria-label="Interactive 3D QR scene" data-same-scene="true">
+      <section class="stage" id="garden-stage" aria-label="Interactive 3D QR scene" data-same-scene="true">
+        <div class="atmosphere" aria-hidden="true">
+          <div class="floor"></div>
+          <div class="motes">${atmosphere()}</div>
+        </div>
+        <div class="viewport">
           <canvas id="garden-canvas" aria-label="Interactive 3D voxel QR scene"></canvas>
-          <header class="stage-heading">
-            <p class="stage-eyebrow"><span class="live-dot" aria-hidden="true"></span> <span data-i18n="liveScene">${label('liveScene')}</span> · <span id="qr-size">${qr.size} × ${qr.size}</span></p>
-            <h1 id="theme-title">${label(theme)}</h1>
-            <p id="theme-signature">${themeDescription(theme)}</p>
-          </header>
-          <div class="stage-tools">
-            <div class="mode-switch" role="group" aria-label="View mode">
-              <button type="button" data-mode="scene" aria-pressed="true"><span aria-hidden="true">◆</span><span data-i18n="scene">${label('scene')}</span></button>
-              <button type="button" data-mode="scan" aria-pressed="false"><span aria-hidden="true">⌗</span><span data-i18n="scan">${label('scan')}</span></button>
+          <p class="empty-note" data-i18n="noContent">${label('noContent')}</p>
+        </div>
+        <div class="stage-heading">
+          <div class="scene-title">
+            <div class="scene-position">
+              <span id="scene-index"></span>
+              <span class="scene-track" aria-hidden="true"><i></i></span>
+              <span>${String(STUDIO_THEME_IDS.length).padStart(2, '0')}</span>
             </div>
-            <button type="button" id="reset-view" class="fit-button"><span aria-hidden="true">⛶</span><span data-i18n="reset">${label('reset')}</span></button>
-          </div>
-          <p class="control-hint" id="mode-tip" data-i18n="sceneTip">${label('sceneTip')}</p>
-        </section>
-
-        <aside class="grow-panel" aria-labelledby="controls-title">
-          <div class="panel-intro">
-            <p class="panel-step" data-i18n="contentStep">${label('contentStep')}</p>
-            <h2 id="controls-title" data-i18n="controls">${label('controls')}</h2>
-          </div>
-
-          <fieldset class="input-kind">
-            <legend data-i18n="inputType">${label('inputType')}</legend>
-            <div class="segmented">
-              <button type="button" data-payload-type="url" aria-pressed="true" data-i18n="url">${label('url')}</button>
-              <button type="button" data-payload-type="text" aria-pressed="false" data-i18n="text">${label('text')}</button>
+            <div class="scene-name">
+              <h1 id="theme-title" aria-live="polite">${label(theme)}</h1>
+              <div class="arrows">
+                <button type="button" id="previous" data-aria="previousTheme">${icon('previous')}</button>
+                <button type="button" id="next" data-aria="nextTheme">${icon('next')}</button>
+              </div>
             </div>
-          </fieldset>
-
-          <label class="payload-label" for="payload-input" data-i18n="payload">${label('payload')}</label>
-          <textarea id="payload-input" rows="4" maxlength="600" spellcheck="false" aria-describedby="input-help input-error">${defaultPayload}</textarea>
+          </div>
+          <div class="stage-actions">
+            <button id="reset-view" class="round" type="button" data-aria="reset">${icon('reset')}</button>
+            <button id="pause-motion" class="round" type="button"></button>
+            <button id="fullscreen" class="round" type="button"></button>
+          </div>
+        </div>
+        <div class="foot-controls">
+          <div class="interaction">${icon('rotate')}${copy('drag')}<i></i>${copy('zoom')}</div>
+          <div class="mode-switch" role="group" data-aria="view">
+            ${cameras.map((view) => `<button type="button" data-mode="${view}" aria-pressed="${view === mode}">
+              ${icon(view)}${copy(view)}</button>`).join('')}
+          </div>
+          <div class="matrix">${icon('matrix')}<span id="matrix-size"></span></div>
+        </div>
+      </section>
+      <aside class="grow-panel" aria-labelledby="controls-title">
+        <section class="input-section">
+          <div class="panel-heading">
+            <h2 id="controls-title"><label for="payload-input">${copy('content')}</label></h2>
+            <div class="segmented" role="group" data-aria="inputType">
+              <button type="button" data-payload-type="url">${copy('url')}</button>
+              <button type="button" data-payload-type="text">${copy('text')}</button>
+            </div>
+          </div>
+          <div class="input-box">
+            <span id="input-icon"></span>
+            <textarea id="payload-input" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"
+              aria-describedby="encoded-output input-error">${defaultPayload}</textarea>
+            <button type="button" id="clear-input" data-aria="clear">${icon('clear')}</button>
+          </div>
           <div class="input-meta">
-            <span class="sync-state"><i id="sync-dot" aria-hidden="true"></i><span id="sync-status" role="status" aria-live="polite" data-i18n="synchronized">${label('synchronized')}</span></span>
-            <span id="character-count">${[...defaultPayload].length}/600</span>
+            <span class="visually-hidden"><i id="sync-dot"></i><span id="sync-status" role="status"></span></span>
+            <span class="encoded">${icon('check')}${copy('encoded')}<output id="encoded-output" for="payload-input" dir="auto">${qr.payload}</output></span>
+            <span id="input-error" role="alert"></span>
           </div>
-          <p id="input-help" class="input-help" data-i18n="inputHelp">${label('inputHelp')}</p>
-          <p id="input-error" class="input-error" role="alert"></p>
-
-          <div class="encoded-card">
-            <span data-i18n="encoded">${label('encoded')}</span>
-            <output id="encoded-output">${qr.payload}</output>
+        </section>
+        <section class="theme-library" aria-labelledby="theme-label">
+          <div class="panel-heading">
+            <h2 id="theme-label">${copy('themes')}</h2>
+            <button type="button" id="all-themes" aria-haspopup="dialog">${copy('allThemes')}${icon('next')}</button>
           </div>
-
-          <section class="theme-library" aria-labelledby="theme-label">
-            <div class="library-heading"><span class="panel-step" data-i18n="styleStep">${label('styleStep')}</span><h3 id="theme-label" data-i18n="themes">${label('themes')}</h3></div>
-            <div class="theme-grid">${themeCards()}</div>
-          </section>
-
-          <section class="export-actions" aria-label="Export actions">
-            <button type="button" id="export-scene"><span aria-hidden="true">◇</span><span data-i18n="exportScene">${label('exportScene')}</span></button>
-            <button type="button" id="export-qr"><span aria-hidden="true">⌗</span><span data-i18n="exportQr">${label('exportQr')}</span></button>
-          </section>
-        </aside>
-      </main>
-    </div>
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  `;
+          <div class="theme-grid">${themeCards()}</div>
+        </section>
+        <section class="export-actions">
+          <button type="button" id="export-qr">${icon('download')}${copy('exportQr')}</button>
+          <button type="button" id="export-scene">${icon('photo')}${copy('exportScene')}</button>
+          <button type="button" id="edit-content">${copy('edit')}</button>
+        </section>
+      </aside>
+      <dialog id="theme-picker" aria-labelledby="picker-title">
+        <div class="panel-heading">
+          <h2 id="picker-title">${copy('allThemes')}</h2>
+          <button class="round" type="button" id="close-picker" data-aria="close">${icon('clear')}</button>
+        </div>
+      </dialog>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>`;
 }
 
-const app = document.querySelector<HTMLDivElement>('#app');
-if (!app) throw new Error('APP_ROOT_MISSING');
+const app = required<HTMLDivElement>('#app');
 app.innerHTML = appMarkup();
-
 const payloadInput = required<HTMLTextAreaElement>('#payload-input');
 const gardenCanvas = required<HTMLCanvasElement>('#garden-canvas');
+const grid = required<HTMLElement>('.theme-grid');
+const picker = required<HTMLDialogElement>('#theme-picker');
+const qrButton = required<HTMLButtonElement>('#export-qr');
+const output = required<HTMLOutputElement>('#encoded-output');
 const garden = new VoxelGarden(gardenCanvas, qr, theme);
 applyStageTheme();
 bindEvents();
 setPayloadType(payloadType, false);
-document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : 'en';
+renderLocale();
+renderValidity();
+revealTheme();
+if ((linkedTheme === 'kitty' || linkedTheme === 'wanderer') && previewLink.get('view') === 'closeup') setMode('closeup');
 
 function required<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -263,16 +321,74 @@ function bindEvents(): void {
   document.querySelectorAll<HTMLButtonElement>('[data-locale]').forEach((button) => {
     button.addEventListener('click', () => setLocale(button.dataset.locale as Locale));
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((button) => {
-    button.addEventListener('click', () => setTheme(button.dataset.theme ?? ''));
+  grid.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((button) => {
+    button.addEventListener('click', () => {
+      setTheme(button.dataset.theme ?? '');
+      if (picker.open) picker.close();
+    });
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => {
+  document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach((button) => {
     button.addEventListener('click', () => setMode(button.dataset.mode as Mode));
   });
-  required<HTMLButtonElement>('#reset-view').addEventListener('click', () => garden.resetView());
-  required<HTMLButtonElement>('#compact-scan-exit').addEventListener('click', () => setMode('scene'));
-  required<HTMLButtonElement>('#export-qr').addEventListener('click', exportQr);
-  required<HTMLButtonElement>('#export-scene').addEventListener('click', exportScene);
+  const changeTheme = (offset: number) => {
+    const count = STUDIO_THEME_IDS.length;
+    const from = STUDIO_THEME_IDS.indexOf(theme);
+    setTheme(STUDIO_THEME_IDS[(from + count + offset) % count]);
+  };
+  required('#previous').addEventListener('click', () => changeTheme(-1));
+  required('#next').addEventListener('click', () => changeTheme(1));
+  const reset = required<HTMLButtonElement>('#reset-view');
+  reset.hidden = true;
+  const showReset = () => { if (mode === 'scene') reset.hidden = false; };
+  gardenCanvas.addEventListener('pointerdown', showReset);
+  gardenCanvas.addEventListener('wheel', showReset, { passive: true });
+  required('#reset-view').addEventListener('click', resetView);
+  required('#edit-content').addEventListener('click', () => setMode('scene'));
+  required('#pause-motion').addEventListener('click', () => {
+    paused = !paused;
+    app.classList.toggle('paused', paused);
+    garden.setPaused(paused);
+    renderTools();
+  });
+  required('#fullscreen').addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => displayFullscreen(Boolean(document.fullscreenElement)));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || picker.open) return;
+    if (immersive) void toggleFullscreen();
+    else if (mode === 'scan') setMode('scene');
+  });
+  required('#all-themes').addEventListener('click', () => {
+    picker.append(grid);
+    picker.showModal();
+    grid.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+  });
+  required('#close-picker').addEventListener('click', () => picker.close());
+  picker.addEventListener('click', (event) => {
+    if (event.target === picker) picker.close();
+  });
+  picker.addEventListener('close', () => {
+    required('.theme-library').append(grid);
+    revealTheme();
+  });
+  window.matchMedia('(max-width: 800px)').addEventListener('change', () => {
+    if (picker.open) picker.close();
+    revealTheme();
+  });
+  required('#clear-input').addEventListener('click', () => {
+    payloadInput.value = '';
+    payloadInput.focus();
+    scheduleLiveUpdate();
+  });
+  qrButton.addEventListener('click', exportQr);
+  required('#export-scene').addEventListener('click', exportScene);
+  payloadInput.addEventListener('compositionstart', () => {
+    composing = true;
+    scheduleLiveUpdate();
+  });
+  payloadInput.addEventListener('compositionend', () => {
+    composing = false;
+    scheduleLiveUpdate();
+  });
   payloadInput.addEventListener('input', scheduleLiveUpdate);
 }
 
@@ -281,106 +397,187 @@ function setPayloadType(next: PayloadType, update = true): void {
   document.querySelectorAll<HTMLButtonElement>('[data-payload-type]').forEach((button) => {
     button.setAttribute('aria-pressed', String(button.dataset.payloadType === next));
   });
+  required('#input-icon').innerHTML = icon(next);
+  payloadInput.inputMode = next === 'url' ? 'url' : 'text';
   payloadInput.placeholder = next === 'url' ? label('payloadHintUrl') : label('payloadHintText');
   if (update) scheduleLiveUpdate();
 }
 
+// Invalidate synchronously. A queued frame or an older PNG decode must never
+// re-enable the previous payload after the user edits or clears the field.
 function scheduleLiveUpdate(): void {
   latestInputAt = performance.now();
-  required<HTMLElement>('#character-count').textContent = `${[...payloadInput.value].length}/600`;
-  required<HTMLElement>('#input-error').textContent = '';
-  setSyncState('syncing');
-  if (inputFrame) return;
-  inputFrame = requestAnimationFrame(commitLiveUpdate);
+  revision++;
+  required('#toast').classList.remove('is-visible');
+  inputValid = false;
+  inputIssue = null;
+  renderValidity();
+  if (!inputFrame) inputFrame = requestAnimationFrame(commitLiveUpdate);
 }
 
 function commitLiveUpdate(): void {
   inputFrame = 0;
-  const queuedAt = latestInputAt;
-  const error = required<HTMLElement>('#input-error');
+  if (composing) return;
   try {
-    const nextQr = createCanonicalQr(payloadInput.value, payloadType);
-    const visualStart = performance.now();
-    qr = nextQr;
-    garden.setQr(qr);
-    liveInputSamples.push(visualStart - queuedAt);
+    const next = createStudioQr(payloadInput.value, payloadType);
+    garden.setQr(next);
+    qr = next;
+    inputValid = true;
+    liveInputSamples.push(performance.now() - latestInputAt);
     if (liveInputSamples.length > 240) liveInputSamples.shift();
-    error.textContent = '';
-    required<HTMLOutputElement>('#encoded-output').textContent = qr.payload;
-    required<HTMLElement>('#qr-size').textContent = `${qr.size} × ${qr.size}`;
-    setSyncState('synchronized');
-  } catch (exception) {
-    const key = exception instanceof Error && exception.message === 'PAYLOAD_TOO_LONG' ? 'tooLong' : 'empty';
-    error.textContent = label(key);
-    setSyncState('needsInput');
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : '';
+    inputIssue = reason === 'PAYLOAD_TOO_LONG' ? 'tooLong' : reason === 'EMPTY_PAYLOAD' ? 'noContent' : 'failed';
+    if (mode === 'scan') setMode('scene');
   } finally {
+    renderValidity();
     inputWaiters.splice(0).forEach((resolve) => resolve());
   }
 }
 
 function waitForInputCommit(): Promise<void> {
-  if (!inputFrame) return Promise.resolve();
+  if (!inputFrame && !composing) return Promise.resolve();
   return new Promise((resolve) => inputWaiters.push(resolve));
 }
 
-function setSyncState(state: 'syncing' | 'synchronized' | 'needsInput'): void {
-  const status = required<HTMLElement>('#sync-status');
-  const dot = required<HTMLElement>('#sync-dot');
-  status.dataset.i18n = state;
-  status.textContent = label(state);
-  dot.dataset.state = state;
+function renderValidity(): void {
+  const state = inputValid ? 'synchronized' : inputIssue ? 'needsInput' : 'syncing';
+  app.dataset.state = state;
+  required('#matrix-size').textContent = inputValid ? `${qr.size} × ${qr.size}` : '';
+  required<HTMLElement>('#sync-dot').dataset.state = state;
+  required('#sync-status').textContent = label(state);
+  required('#input-error').textContent = inputIssue ? label(inputIssue) : '';
+  required('.empty-note').textContent = label(inputIssue ?? 'noContent');
+  output.textContent = output.title = inputValid ? qr.payload : '';
+  payloadInput.setAttribute('aria-invalid', String(Boolean(inputIssue)));
+  required<HTMLButtonElement>('#clear-input').disabled = !payloadInput.value;
+  required<HTMLButtonElement>('button[data-mode="scan"]').disabled = !inputValid;
+  required<HTMLButtonElement>('#export-scene').disabled = !inputValid;
+  qrButton.disabled = !inputValid || verifying;
+  qrButton.setAttribute('aria-busy', String(verifying));
+  qrButton.querySelector('span')!.textContent = label(verifying ? 'checking' : 'exportQr');
+}
+
+function revealTheme(): void {
+  const card = grid.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (!card || picker.open || grid.scrollWidth <= grid.clientWidth) return;
+  const center = card.getBoundingClientRect().left - grid.getBoundingClientRect().left + card.offsetWidth / 2;
+  grid.scrollLeft += center - grid.clientWidth / 2;
 }
 
 function setTheme(value: string): void {
   if (!isStudioThemeId(value)) return;
+  if (value !== theme) {
+    revision++;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      required('#theme-title').animate([
+        { opacity: 0.25, transform: 'translateY(5px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ], { duration: 280, easing: 'cubic-bezier(.21,.73,.26,1)' });
+    }
+  }
   theme = value;
   savePreference('voxelqr-theme', theme);
-  document.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.theme === theme)));
-  required<HTMLElement>('#theme-title').textContent = label(theme);
-  required<HTMLElement>('#theme-signature').textContent = themeDescription(theme);
+  grid.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.theme === theme));
+  });
+  required('#theme-title').textContent = label(theme);
   garden.setTheme(theme);
   applyStageTheme();
+  revealTheme();
+}
+
+function resetView(): void {
+  setMode('scene');
+  garden.resetView();
+  required<HTMLButtonElement>('#reset-view').hidden = true;
 }
 
 function setMode(next: Mode): void {
+  if (next === 'scan' && !inputValid) return;
+  const leavingScan = mode === 'scan' && next !== mode;
   mode = next;
-  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
-  const modeTip = required<HTMLElement>('#mode-tip');
-  modeTip.textContent = label(mode === 'scan' ? 'scanTip' : 'sceneTip');
-  modeTip.dataset.i18n = mode === 'scan' ? 'scanTip' : 'sceneTip';
   document.body.dataset.mode = mode;
+  document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  });
+  if (mode !== 'scan') garden.setCloseUp(mode === 'closeup');
   garden.setScanMode(mode === 'scan');
+  if (leavingScan) revealTheme();
 }
 
 function setLocale(next: Locale): void {
   locale = next;
-  document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : 'en';
   savePreference('voxelqr-locale', locale);
-  document.querySelectorAll<HTMLButtonElement>('[data-locale]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.locale === locale)));
+  renderLocale();
+  renderValidity();
+  revealTheme();
+}
+
+function renderLocale(): void {
+  document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : 'en';
+  document.querySelectorAll<HTMLButtonElement>('[data-locale]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.locale === locale));
+  });
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
     element.textContent = label(element.dataset.i18n as MessageKey);
   });
-  STUDIO_THEME_IDS.forEach((id) => {
-    const nameElement = document.querySelector<HTMLElement>(`[data-theme-label="${id}"]`);
-    const descriptionElement = document.querySelector<HTMLElement>(`[data-theme-description="${id}"]`);
-    if (nameElement) nameElement.textContent = label(id);
-    if (descriptionElement) descriptionElement.textContent = themeDescription(id);
+  document.querySelectorAll<HTMLElement>('[data-aria]').forEach((element) => {
+    const text = label(element.dataset.aria as MessageKey);
+    element.setAttribute('aria-label', text);
+    if (element instanceof HTMLButtonElement) element.title = text;
   });
-  required<HTMLElement>('#theme-title').textContent = label(theme);
-  required<HTMLElement>('#theme-signature').textContent = themeDescription(theme);
+  required('#theme-title').textContent = label(theme);
+  required('.stage').setAttribute('aria-label', label('preview'));
+  gardenCanvas.setAttribute('aria-label', label('preview'));
+  required('button[data-mode="scene"]').setAttribute('title', label('sceneTip'));
+  required('.interaction').setAttribute('title', label('sceneTip'));
   payloadInput.placeholder = payloadType === 'url' ? label('payloadHintUrl') : label('payloadHintText');
+  renderTools();
+}
+
+function renderTools(): void {
+  const tools = [
+    ['#pause-motion', paused ? 'resume' : 'pause'],
+    ['#fullscreen', immersive ? 'exitFullscreen' : 'fullscreen'],
+  ] as const;
+  for (const [selector, key] of tools) {
+    const button = required<HTMLButtonElement>(selector);
+    button.setAttribute('aria-label', label(key));
+    button.title = label(key);
+    button.innerHTML = icon(key);
+  }
+}
+
+function displayFullscreen(active: boolean): void {
+  immersive = active;
+  document.body.classList.toggle('immersive', active);
+  renderTools();
+  if (!active) revealTheme();
+}
+
+async function toggleFullscreen(): Promise<void> {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return;
+  }
+  if (immersive) return displayFullscreen(false);
+  // A full-window scene remains available on browsers without native fullscreen.
+  displayFullscreen(true);
+  if (document.fullscreenEnabled) {
+    try { await document.documentElement.requestFullscreen(); } catch { /* keep the full-window view */ }
+  }
 }
 
 function applyStageTheme(): void {
-  const stage = required<HTMLElement>('.stage');
-  const current = THEMES[theme];
-  stage.style.setProperty('--sky-a', current.sky[0]);
-  stage.style.setProperty('--sky-b', current.sky[1]);
-  stage.style.setProperty('--garden-dark', current.scanDark);
-  stage.style.setProperty('--garden-mid', current.mid);
-  stage.style.setProperty('--garden-bright', current.bright);
-  stage.style.setProperty('--garden-light', current.highlight);
-  stage.style.setProperty('--garden-ground', current.ground);
+  const palette = THEMES[theme];
+  app.dataset.palette = theme;
+  const index = STUDIO_THEME_IDS.indexOf(theme) + 1;
+  required('#scene-index').textContent = String(index).padStart(2, '0');
+  app.style.setProperty('--progress', (index / STUDIO_THEME_IDS.length * 100) + '%');
+  app.style.setProperty('--ambient', palette.mid);
+  app.style.setProperty('--light', palette.bright);
+  app.style.setProperty('--petal', palette.highlight);
 }
 
 function downloadData(name: string, data: string): void {
@@ -390,14 +587,34 @@ function downloadData(name: string, data: string): void {
   anchor.click();
 }
 
-function exportQr(): void {
-  downloadData(`VoxelQR-Studio-${theme}-top-view.png`, garden.captureTopDown());
-  showToast(label('downloadedQr'));
+async function exportQr(): Promise<void> {
+  if (!inputValid || verifying) return;
+  const ticket = revision;
+  verifying = true;
+  renderValidity();
+  try {
+    const png = garden.captureTopDown();
+    const matches = await verifyPng(png, qr.payload, qr.size + TOP_DOWN_EXPORT_MARGIN_MODULES);
+    if (ticket !== revision || !inputValid) return;
+    if (!matches) return showToast(label('verifyFailed'));
+    downloadData(`VoxelQR-Studio-${theme}-top-view.png`, png);
+    showToast(label('downloadedQr'));
+  } catch {
+    if (ticket === revision) showToast(label('verifyFailed'));
+  } finally {
+    verifying = false;
+    renderValidity();
+  }
 }
 
 function exportScene(): void {
-  downloadData(`VoxelQR-Studio-${theme}-scene.png`, garden.captureScene());
-  showToast(label('downloadedScene'));
+  if (!inputValid) return;
+  try {
+    downloadData(`VoxelQR-Studio-${theme}-scene.png`, garden.captureScene());
+    showToast(label('downloadedScene'));
+  } catch {
+    showToast(label('sceneFailed'));
+  }
 }
 
 function showToast(message: string): void {
@@ -405,7 +622,7 @@ function showToast(message: string): void {
   toast.textContent = message;
   toast.classList.add('is-visible');
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 2200);
+  toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 3600);
 }
 
 window.__VOXELQR_TEST__ = {
@@ -414,7 +631,7 @@ window.__VOXELQR_TEST__ = {
   setLocale: (next) => setLocale(next),
   setInspectionView: (view) => garden.setInspectionView(view),
   setInspectionOrbitAngle: (angleDegrees) => garden.setInspectionOrbitAngle(angleDegrees),
-  resetView: () => garden.resetView(),
+  resetView,
   setStructureEvidenceMode: (mode) => garden.setStructureEvidenceMode(mode),
   setPayload: async (payload, type = 'text') => {
     setPayloadType(type, false);
@@ -422,7 +639,7 @@ window.__VOXELQR_TEST__ = {
     scheduleLiveUpdate();
     await waitForInputCommit();
   },
-  getQr: () => qr,
+  getQr: () => inputValid ? qr : null,
   getStats: () => ({
     ...garden.getStats(),
     liveInputP95Ms: percentile(liveInputSamples, 0.95),
@@ -536,7 +753,10 @@ window.__VOXELQR_TEST__ = {
   measureSemanticHeroAreaWindow: (options) => garden.measureSemanticHeroAreaWindow(options),
   setDiagnosticAnimationTime: (timeSeconds) => garden.setDiagnosticAnimationTime(timeSeconds),
   setKittyTestSeed: (sessionSeed) => garden.setKittyTestSeed(sessionSeed),
-  captureTopDown: () => garden.captureTopDown(),
+  captureTopDown: () => {
+    if (!inputValid) throw new Error('NO_VALID_QR');
+    return garden.captureTopDown();
+  },
   resetPerformanceMetrics: () => garden.resetPerformanceMetrics(),
   sampleFidelityFrame: (frameTime) => garden.sampleFidelityFrame(frameTime),
 };

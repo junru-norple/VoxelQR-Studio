@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalizePayload, createCanonicalQr, MAX_PAYLOAD_LENGTH } from '../../src/core/qr';
+import { canonicalizePayload, createCanonicalQr, createStudioQr } from '../../src/core/qr';
 
 describe('canonical QR core', () => {
   it('normalizes a protocol-less URL and exposes the exact payload', () => {
@@ -18,8 +18,40 @@ describe('canonical QR core', () => {
     expect(second.matrix).toEqual(first.matrix);
   });
 
-  it('rejects empty and over-limit payloads', () => {
+  it.each([
+    ['1', 3057],
+    ['A', 1852],
+    ['a', 1273],
+    ['雪', 424],
+    ['🌸', 318],
+  ] as const)('honors level H capacity for %s at %i repeats', (character, limit) => {
+    const payload = character.repeat(limit);
+    expect(createCanonicalQr(payload, 'text')).toMatchObject({ payload, size: 177 });
+    expect(() => createCanonicalQr(payload + character, 'text')).toThrow('PAYLOAD_TOO_LONG');
+  });
+
+  it('checks capacity after adding the URL scheme and trimming', () => {
+    const path = 'a'.repeat(1273 - 'https://'.length);
+    expect(createCanonicalQr(` ${path} `, 'url').payload).toBe(`https://${path}`);
+    expect(() => createCanonicalQr(`${path}a`, 'url')).toThrow('PAYLOAD_TOO_LONG');
+  });
+
+  it('rejects empty and oversized pastes', () => {
     expect(() => createCanonicalQr(' ', 'text')).toThrow('EMPTY_PAYLOAD');
-    expect(() => createCanonicalQr('x'.repeat(MAX_PAYLOAD_LENGTH + 1), 'text')).toThrow('PAYLOAD_TOO_LONG');
+    expect(() => createCanonicalQr('1a'.repeat(500_000), 'text')).toThrow('PAYLOAD_TOO_LONG');
+  });
+});
+
+describe('minimum studio symbol size', () => {
+  it.each(['VOXEL', '1', '花'])('keeps an alignment target for short text %s', payload => {
+    const qr = createStudioQr(payload, 'text');
+    expect(qr.payload).toBe(payload);
+    expect(qr.size).toBe(25);
+    expect(qr.reserved?.[18 * qr.size + 18]).toBe(1);
+    expect(qr.matrix[18][18]).toBe(true);
+  });
+  it('keeps the original matrix for larger codes', () => {
+    const payload = 'https://example.com/voxelqr-studio';
+    expect(createStudioQr(payload, 'url')).toEqual(createCanonicalQr(payload, 'url'));
   });
 });

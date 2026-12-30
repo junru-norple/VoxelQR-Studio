@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
+import { TextDecoder } from 'node:util';
+import { loadProductLocaleContract } from './phase0-a/public-contracts.mjs';
 import path from 'node:path';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
+import { chromium } from '@playwright/test';
 import {
   assertIncidentRootsAbsent,
   assertPathInside,
@@ -17,7 +20,9 @@ import {
 
 export const projectRoot = sourceRoot;
 export const workspaceRoot = containedWorkspaceRoot;
-export const validationVersion = process.env.VOXELQR_VALIDATION_VERSION ?? 'v1.1.1';
+const { version } = JSON.parse(await readFile(path.join(sourceRoot, 'package.json'), 'utf8'));
+export const validationVersion = 'v' + version;
+export const extended = process.argv.includes('--extended');
 export const buildRoot = resolveInsideProject(path.join(workspaceRoot, 'build', validationVersion), 'BUILD_ROOT');
 export const acceptanceRoot = resolveInsideProject(path.join(workspaceRoot, 'acceptance'), 'ACCEPTANCE_ROOT');
 export const validationRoot = resolveInsideProject(path.join(workspaceRoot, 'validation', validationVersion), 'VALIDATION_ROOT');
@@ -49,7 +54,8 @@ export function assert(condition, message) {
 export function decodePng(buffer) {
   const image = PNG.sync.read(buffer);
   const decoded = jsQR(new Uint8ClampedArray(image.data), image.width, image.height, { inversionAttempts: 'dontInvert' });
-  return decoded?.data ?? null;
+  if (!decoded) return null;
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(decoded.binaryData));
 }
 
 export function sha256(buffer) {
@@ -75,19 +81,19 @@ export async function waitForGarden(page) {
 
 export async function setPayloadAndWait(page, payload, type = 'text') {
   await page.evaluate(async ({ value, payloadType }) => window.__VOXELQR_TEST__.setPayload(value, payloadType), { value: payload, payloadType: type });
-  await page.waitForFunction((value) => window.__VOXELQR_TEST__.getStats().payload === value && !window.__VOXELQR_TEST__.getStats().pendingInput, payload, { timeout: 10_000 });
+  await page.waitForFunction((value) => window.__VOXELQR_TEST__.getQr()?.payload === value && window.__VOXELQR_TEST__.getStats().visual.responsiveHero.transitionSettled, payload, { timeout: 10_000 });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 export async function setScanAndWait(page) {
   await page.evaluate(() => window.__VOXELQR_TEST__.setMode('scan'));
-  await page.waitForFunction(() => window.__VOXELQR_TEST__.getStats().progress >= 0.999, undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => window.__VOXELQR_TEST__.getStats().progress === 1, undefined, { timeout: 10_000 });
   await page.waitForTimeout(80);
 }
 
 export async function setSceneAndWait(page) {
   await page.evaluate(() => window.__VOXELQR_TEST__.setMode('scene'));
-  await page.waitForFunction(() => window.__VOXELQR_TEST__.getStats().progress <= 0.001, undefined, { timeout: 10_000 });
+  await page.waitForFunction(() => window.__VOXELQR_TEST__.getStats().progress === 0, undefined, { timeout: 10_000 });
   await page.waitForTimeout(80);
 }
 
@@ -150,84 +156,86 @@ export async function createStaticServer(rootDirectory) {
 export async function readJsonEvidence(name) {
   return JSON.parse(await readFile(path.join(validationRoot, name), 'utf8'));
 }
-const localeUiExpectations = {
-  en: {
-    locale: 'en', lang: 'en', productName: 'Dynamic 3D Voxel QR Code Generator', offline: 'Fully offline',
-    liveScene: 'LIVE SCENE', scene: 'Explore scene', scan: 'Top-down scan', reset: 'Fit view',
-    contentStep: '01 · CONTENT', controls: '3D QR Code Converter', inputType: 'Content type',
-    payloadTypes: ['URL', 'Text'], payload: 'Enter a URL or text', synchronized: 'Updated live',
-    inputHelp: 'Typing, pasting, and deleting update immediately—there is no Generate step.', encoded: 'Encoded as',
-    styleStep: '02 · STYLE', themes: 'Choose a scene', exports: ['Export scene', 'Export top view'],
-    sceneTip: 'Left drag rotates · Right drag pans · Wheel zooms', scanTip: 'The same colored scene is moving smoothly overhead',
-    themeNames: ['Sakura', 'Summer Grove', 'Maple', 'Ginkgo', 'Snow Pine', 'Sunset', 'Ocean Waves', 'Pixel Wanderer', 'Voxel Kitty'],
-    themeDescriptions: [
-      'one rounded-pixel cherry tree', 'one broad summer canopy', 'one asymmetric maple crown',
-      'one golden fan canopy', 'one tiered snow-bough tree', 'pixel sun over a warm horizon',
-      'a directional rounded-pixel wave band', 'one original 3D traveller in a twilight scene',
-      'one original orange-gold voxel cat exploring a decoder-safe route',
-    ],
-  },
-  'zh-TW': {
-    locale: 'zh-TW', lang: 'zh-Hant', productName: '3D 動態體素 QR Code 生成器', offline: '完全離線',
-    liveScene: '動態場景', scene: '探索場景', scan: '俯視掃描', reset: '符合視窗',
-    contentStep: '01 · 內容', controls: '3D 動態體素 QR Code 生成器', inputType: '內容類型',
-    payloadTypes: ['網址', '文字'], payload: '輸入網址或文字', synchronized: '已即時更新',
-    inputHelp: '輸入、貼上或刪除都會立即更新，不需要按下生成。', encoded: '實際寫入',
-    styleStep: '02 · 風格', themes: '選擇庭園', exports: ['匯出場景', '匯出俯視'],
-    sceneTip: '左鍵自由旋轉 · 右鍵平移 · 滾輪縮放', scanTip: '同一座彩色庭園，正平滑移向俯視',
-    themeNames: ['櫻花', '盛夏綠蔭', '楓葉', '銀杏', '雪松', '日落', '海浪', '像素旅兔', 'Voxel Kitty'],
-    themeDescriptions: [
-      '一棵圓潤像素櫻花樹', '一棵枝冠寬廣的夏日樹木', '一棵不對稱樹冠的楓樹',
-      '一棵金黃扇葉樹冠的銀杏', '一棵層疊覆雪枝椏的雪松', '暖色地平線上的像素日落',
-      '有方向感的圓潤像素海浪', '暮色場景中的原創 3D 旅兔', '沿可安全解碼路徑探索的原創橘金體素小貓',
-    ],
-  },
-};
 
 export async function assertVisibleLocaleCoherence(page, { theme = 'kitty', mode = 'scene' } = {}) {
-  const themeIndex = themes.indexOf(theme);
-  assert(themeIndex >= 0, `LOCALE_COHERENCE_UNKNOWN_THEME:${theme}`);
+  const { messages, themeIds } = await loadProductLocaleContract(sourceRoot);
+  assert(themeIds.includes(theme), `LOCALE_COHERENCE_UNKNOWN_THEME:${theme}`);
   const results = {};
-  for (const specification of Object.values(localeUiExpectations)) {
-    await page.evaluate(({ locale, nextTheme, nextMode }) => {
+  for (const locale of ['en', 'zh-TW']) {
+    const expected = messages[locale];
+    await page.evaluate(({ nextTheme, nextMode }) => {
       const api = window.__VOXELQR_TEST__;
       api.setTheme(nextTheme);
       api.setMode(nextMode);
-      api.setLocale(locale);
-    }, { locale: specification.locale, nextTheme: theme, nextMode: mode });
-    await page.waitForTimeout(40);
+    }, { nextTheme: theme, nextMode: mode });
+    await page.locator(`[data-locale="${locale}"]`).click();
     const actual = await page.evaluate(() => {
-      const text = (selector) => document.querySelector(selector)?.textContent?.trim() ?? null;
+      const text = (selector) => document.querySelector(selector)?.textContent?.trim();
       return {
         lang: document.documentElement.lang,
-        productName: text('.brand small'), offline: text('.offline-badge span'), liveScene: text('.stage-eyebrow [data-i18n]'),
-        currentTheme: text('#theme-title'), currentDescription: text('#theme-signature'),
-        scene: text('.mode-switch button[data-mode="scene"] span:last-child'),
-        scan: text('.mode-switch button[data-mode="scan"] span:last-child'), reset: text('#reset-view span:last-child'),
-        modeTip: text('#mode-tip'), contentStep: text('.panel-intro .panel-step'), controls: text('#controls-title'),
-        inputType: text('.input-kind legend'),
-        payloadTypes: [...document.querySelectorAll('[data-payload-type]')].map((node) => node.textContent?.trim()),
-        payload: text('.payload-label'), synchronized: text('#sync-status'), inputHelp: text('#input-help'), encoded: text('.encoded-card > span'),
-        styleStep: text('.library-heading .panel-step'), themes: text('#theme-label'),
-        exports: [...document.querySelectorAll('.export-actions button span:last-child')].map((node) => node.textContent?.trim()),
-        themeNames: [...document.querySelectorAll('[data-theme-label]')].map((node) => node.textContent?.trim()),
-        themeDescriptions: [...document.querySelectorAll('[data-theme-description]')].map((node) => node.textContent?.trim()),
+        title: text('#theme-title'),
+        selected: document.querySelector('.theme-card[aria-pressed="true"]')?.dataset.theme,
+        controls: text('#controls-title'),
+        preview: document.querySelector('#garden-canvas')?.getAttribute('aria-label'),
+        labels: [...document.querySelectorAll('[data-i18n]')].map((node) => [node.dataset.i18n, node.textContent.trim()]),
+        accessible: [...document.querySelectorAll('[data-aria]')].map((node) => [node.dataset.aria, node.getAttribute('aria-label')]),
+        names: [...document.querySelectorAll('.theme-card strong')].map((node) => node.textContent.trim()),
+        descriptions: [...document.querySelectorAll('[data-theme-description]')].map((node) => node.textContent.trim()),
+        tools: ['#pause-motion', '#fullscreen'].map((id) => document.querySelector(id).getAttribute('aria-label')),
       };
     });
-    const expectedUi = {
-      lang: specification.lang,
-      productName: specification.productName, offline: specification.offline, liveScene: specification.liveScene,
-      currentTheme: specification.themeNames[themeIndex], currentDescription: specification.themeDescriptions[themeIndex],
-      scene: specification.scene, scan: specification.scan, reset: specification.reset,
-      modeTip: mode === 'scan' ? specification.scanTip : specification.sceneTip,
-      contentStep: specification.contentStep, controls: specification.controls, inputType: specification.inputType,
-      payloadTypes: specification.payloadTypes, payload: specification.payload, synchronized: specification.synchronized,
-      inputHelp: specification.inputHelp, encoded: specification.encoded, styleStep: specification.styleStep,
-      themes: specification.themes, exports: specification.exports,
-      themeNames: specification.themeNames, themeDescriptions: specification.themeDescriptions,
-    };
-    assert(JSON.stringify(actual) === JSON.stringify(expectedUi), `LOCALE_COHERENCE_${specification.locale}:${JSON.stringify(actual)}`);
-    results[specification.locale] = actual;
+    assert(actual.lang === (locale === 'en' ? 'en' : 'zh-Hant'), `LOCALE_LANG:${locale}`);
+    assert(actual.selected === theme && actual.title === expected[theme], `LOCALE_SELECTION:${locale}`);
+    assert(actual.controls === expected.content && actual.preview === expected.preview, `LOCALE_HEADINGS:${locale}`);
+    const keys = new Set([...actual.labels, ...actual.accessible].map(([key]) => key));
+    for (const key of ['url', 'text', 'offline', 'scene', 'closeup', 'scan', 'reset', 'exportQr', 'exportScene', 'edit', 'themes', 'allThemes', 'inputType']) {
+      assert(keys.has(key), `LOCALE_LABEL_MISSING:${locale}:${key}`);
+    }
+    for (const [key, value] of [...actual.labels, ...actual.accessible]) {
+      assert(value && expected[key] === value, `LOCALE_LABEL_MISMATCH:${locale}:${key}:${value}`);
+    }
+    assert(actual.names.length === themeIds.length && actual.descriptions.length === themeIds.length, `LOCALE_THEME_COUNT:${locale}`);
+    themeIds.forEach((id, i) => {
+      assert(actual.names[i] === expected[id] && actual.descriptions[i] === expected[id + 'Description'], `LOCALE_THEME:${locale}:${id}`);
+    });
+    assert([expected.pause, expected.resume].includes(actual.tools[0]), `LOCALE_PAUSE:${locale}`);
+    assert([expected.fullscreen, expected.exitFullscreen].includes(actual.tools[1]), `LOCALE_FULLSCREEN:${locale}`);
+    results[locale] = actual;
   }
   return results;
+}
+
+// Keep ordinary regression checks small. The longer trajectory, export and
+// device performance suites can be run separately with --extended.
+export async function checkWebBuild(name, inspect) {
+  await ensureEvidenceDirs();
+  const server = await createStaticServer(path.join(buildRoot, 'web'));
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ['--enable-unsafe-swiftshader'] });
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', acceptDownloads: true,
+    });
+    const errors = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (['http:', 'https:'].includes(url.protocol) && url.origin !== server.origin) errors.push(request.url());
+    });
+    page.on('websocket', socket => errors.push(socket.url()));
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' || /shader error|program failed to link|context lost/i.test(message.text())) errors.push(message.text());
+    });
+    await page.goto(server.origin, { waitUntil: 'load' });
+    await waitForGarden(page);
+    const report = await inspect(page);
+    assert(errors.length === 0, `${name}: ${errors.join(' | ')}`);
+    const file = await writeEvidence(name + '-validation.json', {
+      version: validationVersion, generatedAtUtc: new Date().toISOString(), ...report, errors,
+    });
+    console.log(JSON.stringify({ name, version: validationVersion, file, status: 'PASS' }));
+  } finally {
+    await browser?.close();
+    await server.close();
+  }
 }

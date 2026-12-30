@@ -23,7 +23,7 @@ The Content Security Policy denies network connections, objects, frames, and for
 - `sandbox=true`
 - `webSecurity=true`
 - no renderer IPC or context-bridge capability
-- all permission checks and requests denied
+- only full-screen requests from local files are allowed
 - popups denied
 - non-file navigation denied
 - runtime request protocol allowlist
@@ -32,7 +32,7 @@ The Content Security Policy denies network connections, objects, frames, and for
 
 ## Dependency audit
 
-`npm audit` reported zero known vulnerabilities after Electron was upgraded to 43.4.1. Runtime libraries use MIT or ISC licenses. No native Node add-on is included. Version 1.1.1 adds or upgrades no dependency.
+The release bundles jsQR 1.4.0 (Apache-2.0) for local verification. See [third-party notices](../THIRD_PARTY_NOTICES.md) and [the license](../jsQR-LICENSE.txt). Run `npm run audit:licenses` to check the lockfile and attribution.
 
 ## Threat boundary
 
@@ -61,7 +61,7 @@ VoxelQR Studio encodes user-provided text. It does not browse to or retrieve tha
 - `sandbox=true`
 - `webSecurity=true`
 - 渲染程序不具程序間通訊或 context bridge 能力
-- 拒絕所有權限檢查與請求
+- 僅允許本機檔案提出全螢幕請求
 - 拒絕彈出視窗
 - 拒絕非檔案導覽
 - 執行階段請求採通訊協定允許清單
@@ -70,7 +70,7 @@ VoxelQR Studio encodes user-provided text. It does not browse to or retrieve tha
 
 ## 依賴稽核
 
-Electron 升級至 43.4.1 後，`npm audit` 回報已知漏洞為 0。執行階段程式庫採 MIT 或 ISC 授權，且不包含原生 Node 附加元件。v1.1.1 未新增或升級任何依賴。
+本版內含 jsQR 1.4.0（Apache-2.0）供本機驗證。請見[第三方聲明](../THIRD_PARTY_NOTICES.md)與[授權原文](../jsQR-LICENSE.txt)。執行 `npm run audit:licenses` 可檢查鎖定檔及來源標示。
 
 ## 威脅邊界
 

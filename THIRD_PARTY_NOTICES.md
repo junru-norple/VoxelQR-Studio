@@ -2,19 +2,20 @@
 
 <a id="english"></a>
 
-# Third-party notices — v1.1.1
+# Third-party notices — v1.2.0
 
-VoxelQR Studio's source is MIT licensed. Runtime dependencies were selected for permissive redistribution and re-audited for v1.1.1 on 2026-09-08. No direct or transitive dependency was added or upgraded from v1.0.0 or v1.1.0.
+VoxelQR Studio's source is MIT licensed. Runtime licenses were checked on 2026-12-30. VoxelQR Studio bundles jsQR to verify exported images locally.
 
 ## Direct runtime components
 
 | Component | Version | License | Upstream |
 |---|---:|---|---|
+| jsQR | 1.4.0 | Apache-2.0 | https://github.com/cozmo/jsQR · jsQR-LICENSE.txt |
 | Three.js | 0.180.0 | MIT | https://github.com/mrdoob/three.js |
 | node-qrcode | 1.5.4 | MIT | https://github.com/soldair/node-qrcode |
 | Electron | 43.4.1 | MIT | https://github.com/electron/electron |
 
-Electron redistributes Chromium, Node.js, FFmpeg, and related components. Their full notices are included in the Electron distribution as `LICENSE` and `LICENSES.chromium.html`.
+Electron redistributes Chromium, Node.js, FFmpeg, and related components. Their full notices are included in the Electron distribution as `LICENSE.electron.txt` and `LICENSES.chromium.html`.
 
 ## Design-reference acknowledgement (not a bundled dependency)
 
@@ -30,19 +31,20 @@ No third-party images, fonts, shaders, 3D models, or audio assets are shipped. A
 
 <a id="traditional-chinese"></a>
 
-# 第三方聲明 — v1.1.1
+# 第三方聲明 — v1.2.0
 
-VoxelQR Studio 原始碼採 MIT 授權。執行階段依賴均選用允許寬鬆重新散布的授權，並於 2026-09-08 為 v1.1.1 重新稽核。相較 v1.0.0 或 v1.1.0，沒有新增或升級任何直接或傳遞依賴。
+VoxelQR Studio 原始碼採 MIT 授權。執行階段授權已於 2026-12-30 核對。程式內含 jsQR，在本機驗證匯出圖片。
 
 ## 直接執行階段元件
 
 | 元件 | 版本 | 授權 | 上游 |
 |---|---:|---|---|
+| jsQR | 1.4.0 | Apache-2.0 | https://github.com/cozmo/jsQR · jsQR-LICENSE.txt |
 | Three.js | 0.180.0 | MIT | https://github.com/mrdoob/three.js |
 | node-qrcode | 1.5.4 | MIT | https://github.com/soldair/node-qrcode |
 | Electron | 43.4.1 | MIT | https://github.com/electron/electron |
 
-Electron 會重新散布 Chromium、Node.js、FFmpeg 及相關元件；完整聲明包含於 Electron 發行內容中的 `LICENSE` 與 `LICENSES.chromium.html`。
+Electron 會重新散布 Chromium、Node.js、FFmpeg 及相關元件；完整聲明包含於 Electron 發行內容中的 `LICENSE.electron.txt` 與 `LICENSES.chromium.html`。
 
 ## 設計參考致謝（不是隨附依賴）
 

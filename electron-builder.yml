@@ -2,9 +2,9 @@ appId: app.voxelqr.studio
 productName: VoxelQR Studio
 copyright: Copyright © 2026 VoxelQR Studio contributors
 directories:
-  output: _workspace/build/v1.1.1/windows
+  output: _workspace/build/v1.2.0/windows
 files:
-  - from: _workspace/build/v1.1.1/desktop
+  - from: _workspace/build/v1.2.0/single
     to: build/desktop
   - from: electron
     to: electron
@@ -12,6 +12,7 @@ files:
 asar: true
 electronDist: node_modules/electron/dist
 win:
+  icon: config/voxelqr.ico
   signAndEditExecutable: true
   signExecutable: false
   target:

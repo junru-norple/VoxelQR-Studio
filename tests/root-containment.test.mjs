@@ -17,7 +17,7 @@ import {
 
 describe('repository-local fail-closed root containment', () => {
   it('accepts descendants and rejects the Repository root by default', () => {
-    const output = path.join(workspaceRoot, 'build', 'v1.1.1', 'web');
+    const output = path.join(workspaceRoot, 'build', 'v1.2.0', 'web');
     expect(isPathInside(hostProjectRoot, output)).toBe(true);
     expect(resolveInsideProject(output, 'BUILD')).toBe(path.resolve(output));
     expect(() => resolveInsideProject(hostProjectRoot, 'ROOT')).toThrow(/ROOT_CONTAINMENT:ROOT/);
@@ -43,9 +43,9 @@ describe('repository-local fail-closed root containment', () => {
 
   it('contains every configured public build, validation, evidence, acceptance, and recovery target', () => {
     const configured = [
-      path.join(workspaceRoot, 'build', 'v1.1.1'),
-      path.join(workspaceRoot, 'validation', 'v1.1.1'),
-      path.join(workspaceRoot, 'evidence', 'v1.1.1'),
+      path.join(workspaceRoot, 'build', 'v1.2.0'),
+      path.join(workspaceRoot, 'validation', 'v1.2.0'),
+      path.join(workspaceRoot, 'evidence', 'v1.2.0'),
       path.join(workspaceRoot, 'acceptance'),
       path.join(workspaceRoot, 'boundary-recovery'),
     ];
